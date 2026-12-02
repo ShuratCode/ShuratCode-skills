@@ -25,7 +25,7 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
     "vocab":"<ddd-principles|atom-defaults>","title_mismatch":false},
    {"name":"implementation","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
    {"name":"lattice","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
-   {"name":"cso","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
+   {"name":"security","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
    {"name":"review","status":"ok","duration_s":0,"findings":0},
    {"name":"static-analysis","status":"ok","duration_s":0,"tool":"","unaddressed":0},
    {"name":"fix-check","status":"ok","duration_s":0,"fixed":0,"open":0,"isolation":"clean"},

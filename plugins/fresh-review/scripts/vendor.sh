@@ -43,7 +43,7 @@ mkdir -p "$TARGET/scripts" "$TARGET/references"
 #    plugin root (its refs become repo-root paths) and the block's bare
 #    CLAUDE_PLUGIN_ROOT mentions would otherwise survive the rewrite, which only
 #    touches those two prefixed forms. Prose mentions of ~/.claude/skills/...
-#    (gstack/cso/ship) are left as-is: full-tier consumers have gstack.
+#    (gstack/review/ship) are left as-is: full-tier consumers have gstack.
 REWRITES="$(python3 - "$SRC_SKILL" "$TARGET/SKILL.md" "$SRC_REFS" "$TARGET/references" <<'PY'
 import pathlib, re, sys
 src, dst, src_refs, dst_refs = sys.argv[1:5]

@@ -112,7 +112,7 @@ for d in "$HOME/.claude/skills/gstack" "$HOME/.gstack/repos/gstack"; do
 done
 GSTACK_BIN="${GSTACK_ROOT:+$GSTACK_ROOT/bin}"
 
-HAS_GSTACK=$([ -f "$HOME/.claude/skills/cso/SKILL.md" ] && echo 1 || echo 0)
+HAS_GSTACK=$([ -f "$HOME/.claude/skills/review/SKILL.md" ] && [ -f "$HOME/.claude/skills/review/.gstack-owned" ] && echo 1 || echo 0)
 HAS_CODEX=$(command -v codex >/dev/null 2>&1 && echo 1 || echo 0)
 HAS_GH=$(command -v gh >/dev/null 2>&1 && echo 1 || echo 0)
 CODEX_CFG=$([ -n "$GSTACK_BIN" ] && [ -x "$GSTACK_BIN/gstack-config" ] \

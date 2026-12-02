@@ -12,7 +12,7 @@ Skip entirely unless `PR_REF` is set.
 
 Turns the ref into a reviewable local diff plus a tree reviewers can open files from, and overwrites `REVIEW_SCOPE`, `DIFF_BASE`, `DIFF_CMD`, and `SOURCE_ROOT` in `state.env`. It also sets `CHECKPOINT=pr_remote`, which is what makes Steps 3, 6.5, 8.6, and 9 take their pr-remote branches without being told twice.
 
-**Why a detached worktree and not just `gh pr diff`.** Reviewers are told to open a source file when the patch alone cannot settle whether something is a defect — `/cso` in particular is nearly blind without the surrounding code. With only a patch, those reads would hit your checkout, which is a *different commit*, and the reviewer would confidently judge the PR against the wrong file contents. So the PR head is materialized once and `SOURCE_ROOT` points every pass at it. The cost is one checkout; the alternative is findings that describe a file nobody is proposing to merge.
+**Why a detached worktree and not just `gh pr diff`.** Reviewers are told to open a source file when the patch alone cannot settle whether something is a defect — the security pass in particular is nearly blind without the surrounding code. With only a patch, those reads would hit your checkout, which is a *different commit*, and the reviewer would confidently judge the PR against the wrong file contents. So the PR head is materialized once and `SOURCE_ROOT` points every pass at it. The cost is one checkout; the alternative is findings that describe a file nobody is proposing to merge.
 
 `git worktree` places it under `.fresh-review/` when that path is gitignored and in `$TMPDIR` otherwise — never under the git dir, and never anywhere git would report it as untracked dirt inside the diff under review.
 

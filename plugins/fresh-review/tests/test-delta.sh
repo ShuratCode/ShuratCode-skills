@@ -422,6 +422,20 @@ import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
 for e in lines:
     if e["run_id"] == "20260101-000000-pr-42":
+        e["schema"] = 14
+        e["lattice_context"] = False
+        e["army_requested"] = False
+        e["passes"] = [{"name": n, "status": "ok"} for n in ("architecture", "implementation", "security")]
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+review s14security --delta
+want "$TMP/s14security.out" DELTA applied "a review whose security pass is named security has full coverage"
+restore
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
+    if e["run_id"] == "20260101-000000-pr-42":
         e["schema"] = 13
         e["lattice_context"] = True
         e["army_requested"] = False
