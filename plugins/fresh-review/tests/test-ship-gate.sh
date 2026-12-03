@@ -87,7 +87,7 @@ printf '\n\033[1mfr-ship-gate.sh\033[0m\n'
 # status=clean is the value fr-handoff.sh writes when bucket 1 is empty; a cut is
 # only sound on a clean review of a byte-identical tree.
 FR_OK=$(entry skill=fresh-review "timestamp=$FRESH" status=clean "commit=$SHA" \
-              branch=main verdict=clean passes=lattice,cso,codex)
+              branch=main verdict=clean passes=lattice,security,codex)
 
 # A drifted tree is tier1, and tier1 cuts nothing — the reviewed artifact is not
 # the one about to land. This is the finding-2 fix: cuts used to fire on tier1
@@ -113,7 +113,7 @@ check "clean review, identical tree" CUT_CODEX_ADVERSARIAL yes
 # Identical tree but the review found issues: still tier2, but nothing is cut —
 # ship's specialist must re-check the fix.
 FR_ISSUES=$(entry skill=fresh-review "timestamp=$FRESH" status=issues_found "commit=$SHA" \
-                  branch=main verdict=blocking passes=lattice,cso,codex)
+                  branch=main verdict=blocking passes=lattice,security,codex)
 fixture "$FR_ISSUES"
 check "issues_found, identical tree" FR_GATE tier2
 check "issues_found, identical tree" FR_STATUS issues_found
@@ -122,25 +122,25 @@ check "issues_found, identical tree" CUT_CODEX_REVIEW no
 check "issues_found, identical tree" CUT_CODEX_ADVERSARIAL no
 
 # A missing status field is treated as not-clean, never as a green light to cut.
-fixture "$(entry skill=fresh-review "timestamp=$FRESH" "commit=$SHA" passes=lattice,cso,codex)"
+fixture "$(entry skill=fresh-review "timestamp=$FRESH" "commit=$SHA" passes=lattice,security,codex)"
 check "no status field, identical tree" FR_GATE tier2
 check "no status field, identical tree" CUT_TESTING no
 check "no status field, identical tree" CUT_CODEX_REVIEW no
 
 # Selection must not depend on serializer spacing in either direction.
-fixture "{\"skill\":\"fresh-review\",\"timestamp\":\"$FRESH\",\"status\":\"clean\",\"commit\":\"$SHA\",\"passes\":\"lattice,cso,codex\"}"
+fixture "{\"skill\":\"fresh-review\",\"timestamp\":\"$FRESH\",\"status\":\"clean\",\"commit\":\"$SHA\",\"passes\":\"lattice,security,codex\"}"
 check "compact json" FR_GATE tier2
 check "compact json" CUT_TESTING yes
 
 # --- selection semantics ------------------------------------------------------
 fixture "$(entry skill=review "timestamp=$FRESH" status=clean)" \
-        "$(entry skill=cso "timestamp=$FRESH" status=clean)" \
+        "$(entry skill=review "timestamp=$FRESH" status=clean)" \
         "$FR_OK"
 check "other skills interleaved" FR_GATE tier2
 check "other skills interleaved" CUT_TESTING yes
 
 fixture "$(entry skill=fresh-review "timestamp=$STALE" "commit=$SHA" passes=lattice)" "$FR_OK"
-check "last fresh-review entry wins" FR_PASSES lattice,cso,codex
+check "last fresh-review entry wins" FR_PASSES lattice,security,codex
 
 # --- cut derivation (on a clean, identical tree) ------------------------------
 fixture "$(entry skill=fresh-review "timestamp=$FRESH" status=clean "commit=$SHA" passes=lattice)"

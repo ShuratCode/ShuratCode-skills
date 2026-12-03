@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.32.1 — 2026-12-02
+
+### `fresh-review` 0.22.0 → 0.22.1: a plain security pass replaces `/cso`
+
+gstack removed `/cso` in v1.104.0.0, so Pass B could not run. The preflight also checked for
+`/cso` to decide whether gstack was installed, so every run reported reduced coverage and
+`--army` refused to start.
+
+- **Pass B is a plain security audit.** It is an isolated reading task, like Pass I, with no
+  nested skill. Each finding must name a concrete harm and an exploit path. `RISK: high` widens
+  the read to the trust boundaries the change reaches. gstack's own tests found that a plain
+  audit request names more real advisories than `/cso` did.
+- **The pass is logged as `security`.** Old run logs that say `cso` still count as the
+  security pass in a re-review's coverage check.
+- **`HAS_GSTACK` checks for gstack's `/review`.** It now gates only Pass R.
+
 ## 0.32.0 — 2026-11-22
 
 ### `worktree-cleanup` 0.1.0 → 0.2.0: clean up worktrees whose PR is merged

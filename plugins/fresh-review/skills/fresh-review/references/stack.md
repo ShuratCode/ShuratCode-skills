@@ -18,7 +18,7 @@ A stack is a chain of PRs where each PR's base branch is the head branch of the 
 **The grouping rules** (in `fr-stack.sh`, applied bottom to top). A PR joins the unit below it only when **all** of these hold:
 
 - it is **linked**: its base branch is the head branch of the PR below it;
-- neither it nor the unit below is `RISK: high`, and the **combined** diff is not `RISK: high` either — checked by running the packet script on the combined range. A high-risk PR is always reviewed alone. So a combined review never forces Codex or `/cso --comprehensive` that the parts would not;
+- neither it nor the unit below is `RISK: high`, and the **combined** diff is not `RISK: high` either — checked by running the packet script on the combined range. A high-risk PR is always reviewed alone. So a combined review never forces Codex or the wider Pass B read that the parts would not;
 - **and** one of: it is small (`FR_STACK_SMALL_LINES`, default 80 changed lines), the unit below is small, or at least half of the smaller file set is shared (a follow-up to the same code).
 
 Otherwise it starts a new unit. Every decision carries a one-line reason, which goes to the plan and the handoff.

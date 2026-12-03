@@ -126,14 +126,15 @@ def has_commits(entry):
                for sha in (entry["pr"]["head"], entry["diff_base"]))
 
 def coverage_of(entry):
-    lenses = ("implementation", "lattice", "cso", "review", "codex", "fix-check", "static-analysis")
-    status = {p.get("name"): p.get("status") for p in entry.get("passes") or []}
+    lenses = ("implementation", "lattice", "security", "review", "codex", "fix-check", "static-analysis")
+    status = {"security" if p.get("name") == "cso" else p.get("name"): p.get("status")
+              for p in entry.get("passes") or []}
     if entry.get("schema", 0) >= 13:
-        needed = {"implementation", "cso"} \
+        needed = {"implementation", "security"} \
             | ({"lattice"} if entry.get("lattice_context") else set()) \
             | ({"review"} if entry.get("army_requested") else set())
     else:
-        needed = {"lattice", "cso", "review"}
+        needed = {"lattice", "security", "review"}
     needed |= {"codex"} if entry.get("codex_requested") else set()
     lost = any(status.get(name) != "ok" for name in needed) or \
         any(status[name] != "ok" for name in lenses if name in status) or \

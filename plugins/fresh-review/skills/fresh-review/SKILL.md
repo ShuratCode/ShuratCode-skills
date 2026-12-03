@@ -9,7 +9,7 @@ description: |
   class names or code), at most two paragraphs on what changed, and, when the UI changed, the
   screenshots attached to the PR. Medium goes on to the code review in the same turn; high waits
   for the user's go. The code review runs context-isolated subagents that cannot read design docs,
-  intent, or prior session context: a fast implementation pass and the gstack security audit
+  intent, or prior session context: a fast implementation pass and an isolated security audit
   always, the lattice review only when the feature has a lattice design or context doc. Chat gets
   the verdict and each finding as one plain sentence about what goes wrong — the code diffs go to
   report.md, for the session that fixes them. A finding blocks only with a concrete failure
@@ -38,7 +38,7 @@ description: |
 
   This is the right tool whenever the producer-Claude and the reviewer-Claude would otherwise be the
   same instance with the same context — the entire point is to break that bias. Do NOT call
-  /lattice:review or /cso directly when the user wants fresh eyes; those run inside the producer
+  /lattice:review or /security-review directly when the user wants fresh eyes; those run inside the producer
   context and will rationalize away the producer's own choices.
 allowed-tools:
   - Bash
@@ -95,7 +95,7 @@ Pass U (Step 4.8) reads the diff alone and sets one tier for the change:
 
 A high tier also makes Codex a must (`CODEX_REASON=tier`).
 
-The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) and sets the code review's depth: `/cso --comprehensive` and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no brief, a deep code review.
+The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) and sets the code review's depth: a wider security read and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no brief, a deep code review.
 
 ### The Codex opt-in
 
@@ -130,7 +130,6 @@ The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-pac
 
 ```
 LATTICE_REVIEW_CMD="/lattice:review"     # Lattice standards conformance (plugin-namespaced)
-CSO_CMD="/cso --diff"                    # gstack security audit, scoped to branch changes
 CODEX_JOIN_BUDGET=240                    # seconds to wait for Codex after the Claude passes return
 FR_RUN_RETENTION=20                      # run directories kept before pruning (env var, read by fr-log.sh)
 DDD_DOC=".lattice/standards/ddd-principles.md"   # vocabulary for Pass U; resolved by fr-ddd-vocab.sh
@@ -141,7 +140,7 @@ FR_HANDOFF_CMD="/fresh-review:review"    # stack mode: the command each handoff 
 
 - Review scope is resolved by `fr-preflight.sh`: `branch` (merge-base..worktree) when an `origin/<base>` exists, `working` otherwise, or `pr` (merge-base..PR head) when a PR ref was given.
 - **Lattice (Pass A) runs only when the feature has a lattice design or context doc** (Step 4.4).
-- `/cso --diff` keeps the 8/10 confidence gate. `RISK: high` upgrades it to `--diff --comprehensive`.
+- Pass B (security) is a plain audit prompt, not a nested skill. gstack removed `/cso` in v1.104.0.0 after a plain "audit this code for security problems" request found more real advisories than it did. `RISK: high` widens Pass B from the changed lines to the trust boundaries they reach.
 - **Re-review records** live in `$LOG_DIR/reviews/`, next to `runs.jsonl`, and are never pruned.
 - **PR context** (Step 4.7) is gathered whenever a PR exists, for triage, the brief's screenshots, and Pass W only — never for the isolated passes. It needs `gh`; with no PR or no `gh` it skips itself.
 
@@ -241,7 +240,7 @@ Neither of the last two can fire under `--pr`: both describe the local tree, whi
 
 Tool-availability accounting — state each of these up front, never silently:
 
-- `HAS_GSTACK: 0` → `/cso` does not exist here. **A critic pass cannot run.** Say so plainly, run Pass I (plus Pass A and Pass C when they apply), label the verdict reduced-lens.
+- `HAS_GSTACK: 0` → gstack's `/review` is not installed. Only Pass R needs it, so this matters only with `--army` (see Pass R).
 - `CODEX_REQUESTED: 0` → the run did not ask for Codex. Step 4 or Step 4.8 may still turn it on. If it stays `0`, Pass C is absent by choice, not by failure. Do not mention missing cross-model coverage as a gap. Only note, once, that `--codex` is available.
 - `CODEX_REQUESTED: 1` with `HAS_CODEX: 0` → Codex was asked for but `codex` is not on PATH, so Pass C **cannot** run. Say so plainly, run the Claude critics, label the verdict reduced-lens, and do not substitute a Claude pass for it. Fix is `codex login` (or installing the CLI) and re-run.
 - `HAS_GH: 0` → pr-remote is impossible, and the brief has no PR screenshots. Only matters when a PR ref was given; Step 1.5 stops on it.
@@ -301,7 +300,7 @@ On `CHECKPOINT: failed`, continue in no-checkpoint mode: the packet builds from 
 
 Materializes the scope **once** into `$RUN_DIR/packet/` — `diff.patch`, `stat.txt`, `files.txt`, `scope.txt` — and classifies the mechanical risk by pattern count over the patch, so the orchestrator sees integers rather than a diff. `scope.txt` also names `BEFORE_REV`, the commit Pass U reads the "before" state from.
 
-`RISK: high` fires on any auth/payment/migration/secret path hit, any IaC file, more than three body hits, or more than 300 changed lines. It sets `/cso` to `--diff --comprehensive` and makes Codex a must. The packet script prints `CODEX_REQUESTED` and `CODEX_REASON` after it applies this rule.
+`RISK: high` fires on any auth/payment/migration/secret path hit, any IaC file, more than three body hits, or more than 300 changed lines. It widens Pass B to the trust boundaries the change reaches and makes Codex a must. The packet script prints `CODEX_REQUESTED` and `CODEX_REASON` after it applies this rule.
 
 State the file count out loud. If `LINES` exceeds ~2000, warn that reviewer quality degrades at that size and that a re-run scoped to a subdirectory reads more carefully — then **proceed anyway**. This skill stops for an answer in two places only: a high tier (Step 4.8) and a `--delta` re-review whose delta needs the user's choice (Step 1.6).
 
@@ -530,14 +529,14 @@ Runs only after Step 4.8 cleared. **Check it first, before launching anything:**
 
 `ARCH_GATE: open` → launch the fan-out below. `ARCH_GATE: closed` → **launch nothing.** `REASON` is `pending` (the user has not answered — go back to 4.8c), `rejected` (the user objected to the design), or `not_decided` (Step 4.8 did not finish). There is no override.
 
-**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (cso), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_R` (review army), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
+**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_R` (review army), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
 
 Launch the Claude subagents **in a single message**:
 
 | Pass | When |
 |---|---|
 | I — implementation | always |
-| B — cso | always (`HAS_GSTACK: 1`) |
+| B — security | always |
 | A — lattice | `LATTICE_CONTEXT: yes` |
 | R — review army | pr-remote, `ARMY_REQUESTED: 1`, `HAS_GSTACK: 1` |
 | W — static-analysis | `SA_PRESENT: 1` |
@@ -593,7 +592,7 @@ Every subagent prompt opens with this **isolation contract**, verbatim:
 
 When a pass says it *replaces the return-format block* (Pass U, F), it replaces the last three paragraphs above — from **Report only what matters** to the end.
 
-Pass A, B, and R run nested skills whose last steps act: `/cso` offers remediation, `/lattice:review` writes learnings, `/review` applies fixes first. A general "read-only" line does not reliably beat a nested skill's own steps, so each pass below names the sub-steps to skip by their heading, and Step 6.5 checks the result. Use `SPAWNED_SESSION: true` for non-interactive runs. **Do not set `GSTACK_HEADLESS`**: it makes gstack block on its first question instead of taking the default.
+Pass A and R run nested skills whose last steps act: `/lattice:review` writes learnings, `/review` applies fixes first. A general "read-only" line does not reliably beat a nested skill's own steps, so each pass below names the sub-steps to skip by their heading, and Step 6.5 checks the result. Use `SPAWNED_SESSION: true` for non-interactive runs. **Do not set `GSTACK_HEADLESS`**: it makes gstack block on its first question instead of taking the default.
 
 Then append the pass-specific task:
 
@@ -617,9 +616,13 @@ Then append the pass-specific task:
 > **Stop after its "Step 4: Produce Report". Do not run "Step 5: Harvest Learnings and Log Review."** That step asks the user to confirm learnings and then writes them to a tracked file, which would inject a change into the diff under review *and* block on a question no human is there to answer.
 > Map its `critical` findings to HIGH, `warning` to MEDIUM, and `suggestion` to LOW. Drop suggestions that only restate a checklist item with no cost in this code.
 
-**Pass B — cso** (`{{CSO_CMD}}`, plus `--comprehensive` when `RISK: high`)
-> Run `{{CSO_CMD}}`. Honor its confidence gate — do not report below it. Cover OWASP/STRIDE on the changed surface, secrets, dependency and CI/CD exposure introduced by this diff. Give each finding a concrete exploit path in the problem field. If nothing clears the gate, return `FINDINGS: 0` — do not pad.
-> **Run through "Phase 12: False Positive Filtering + Active Verification", then report and stop.** From "Phase 13: Findings Report + Trend Tracking + Remediation", produce the findings report only — no remediation planning, no remediation questions, no patches.
+**Pass B — security** (every mode; no nested skill, this is a direct reading task)
+
+> Audit this change for security problems. Read `diff.patch`, and open a source file from `{{SOURCE_ROOT}}` when you need to see where an input comes from, where a value goes, or which guard protects a path.
+>
+> Look at what the change adds or alters: who can reach it, what input it trusts, and what it can read, write, run, or send. Cover authentication and authorization, injection of any kind, secrets, data exposure, unsafe file or deserialization handling, and new dependency, CI, or infrastructure exposure. When `RISK: high`, also follow each changed entry point to the trust boundary it sits behind, and check that boundary still holds.
+>
+> Every finding names a concrete harm and an exploit path in the problem field: who does what, and what they get. A missing best practice with no path to harm is not a finding. If nothing qualifies, return `FINDINGS: 0` — do not pad.
 
 **Pass R, W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
 
@@ -692,7 +695,7 @@ Deduplicate across passes (same `file:line` + same root cause = one finding, sou
 
 Five overrides:
 
-- **Security floor**: a `cso` finding at HIGH or CRITICAL cannot go to bucket 3, 4, or 5 without naming the specific compensating control and where it lives. Absent that, it is a BLOCKER.
+- **Security floor**: a `security` finding at HIGH or CRITICAL cannot go to bucket 3, 4, or 5 without naming the specific compensating control and where it lives. Absent that, it is a BLOCKER.
 - **Static-analysis floor**: a Pass W `UNADDRESSED` finding is a BLOCKER unless you can name the specific handling Pass W missed, cited by location.
 - **Prior-blocker floor** (re-review only): a Pass F OPEN line is a BLOCKER. It leaves bucket 1 in only three ways, each cited: the specific change, by `file:line`, that fixed it and Pass F missed; a maintainer's dismissal in `pr-context/discussion.md`, quoted; or proof that the earlier finding was a misread, which requires that you opened the file. A blocker that leaves this way is `released` — say which of the three in `report.md` and count it in the log.
 - **Source-text floor**: a `source-text-test` finding on a test that guards permissions, auth, or money is a BLOCKER. Its failure: the control breaks and the test still passes. Any other `source-text-test` finding goes to bucket 5 at most.
@@ -720,7 +723,7 @@ For each blocker and should-fix finding, also write one **plain sentence** for c
 
 - **Scope:** <branch, or PR #<n> at <short sha>>, <N> files, +<a>/−<b>. Risk: <low|medium|high>. Took <elapsed>.
 - **Architecture:** <no change, reviewed automatically | brief shown | approved by you | carried from the last review | approval skipped (--understood) | tier unknown>.
-- **Passes:** <implementation, cso[, lattice][, codex][, review][, static-analysis][, fix-check]>.
+- **Passes:** <implementation, security[, lattice][, codex][, review][, static-analysis][, fix-check]>.
 - **Re-review:** only the changes since <short PRIOR_HEAD> (last verdict <PRIOR_VERDICT>). Earlier blockers: <total> — <fixed> fixed, <open> still open.   (only when DELTA: applied)
 - **Static analysis (<tool>):** <total> raised — <fixed> fixed, <suppressed> suppressed, <dismissed> dismissed, <unaddressed> unaddressed.   (only when Pass W ran)
 - **⚠ Reduced coverage:** <what was missing>.   (only when a pass failed / was unavailable)
@@ -752,7 +755,7 @@ Rules:
 - For a stack unit the **Scope** bullet names every PR in it and the unit: `PRs #42–#43 at <short sha>, stack unit 1 of 3`. **The last line of the whole chat output is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42, #43 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stopped at a high-tier approval, the verdict there is `ARCH-PENDING`.
 - In pr-remote mode the **Scope** bullet names `PR_HEAD`. Add `⚠ The PR was updated during this review.` on `HEAD_DRIFT: yes`, and `⚠ The PR is MERGED` (or `CLOSED`) when it is not open.
 - **The Re-review bullet prints only when `DELTA: applied`.** Its `<open>` count is the number of `fix-check` lines still in Blockers after triage; a released one counts as fixed.
-- **The ⚠ Reduced coverage bullet prints only when the run lost a lens** — a pass that should have run failed, `HAS_GSTACK: 0`, a requested or required Codex could not run, `--army` was asked for and Pass R could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run, say it plainly: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
+- **The ⚠ Reduced coverage bullet prints only when the run lost a lens** — a pass that should have run failed, a requested or required Codex could not run, `--army` was asked for and Pass R could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run, say it plainly: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
 - A section with zero findings is omitted. Blockers is never omitted: with none, the verdict sentence says `No blockers.`
 
 **When the run stopped at a high tier** (the user has not answered and the session ended): say `**Waiting for your go.** The code was not reviewed. Re-run the review, or add --understood to skip the stop.`
@@ -771,7 +774,7 @@ Only when Codex was launched with `CODEX_REASON: asked` and finished after Step 
 
 **Run before Step 9** — it needs the checkpoint SHA, which the reset destroys.
 
-Build the pass list from the passes that actually ran and returned `STATUS: ok`. Start from `implementation,cso`, add `lattice` only when Pass A ran (dropping any that failed), and append `,codex` **only** when Codex was requested *and* returned `STATUS: ok`. Then:
+Build the pass list from the passes that actually ran and returned `STATUS: ok`. Start from `implementation,security`, add `lattice` only when Pass A ran (dropping any that failed), and append `,codex` **only** when Codex was requested *and* returned `STATUS: ok`. Then:
 
 ```bash
 . "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-handoff.sh" \
@@ -837,7 +840,7 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **Ask the user to judge code.** The user reviews architecture. Code findings are triaged here and fixed by the calling session.
 - **Open a literal fresh Claude Code session.** For maximum isolation before a major release: `git worktree add ../review-wt HEAD`, start Claude Code there, run the commands manually.
 - **Auto-apply fixes.** The calling session applies fixes after triage, on the user's yes. This skill only diagnoses.
-- **Replace a full security audit.** `/cso --diff` covers the changed surface only.
+- **Replace a full security audit.** Pass B covers the changed surface only.
 - **Replace QA or run the CI gates.** A `COMMIT` verdict says the code reads correctly, not that it passes.
 - **Stop `/ship` from reviewing again.** Ship's pre-landing review reviews the *final* diff. `references/ship-dispatch-gate.md` trims the parts that are genuinely duplicated.
 - **Post anything to GitHub.** No `gh pr comment`, `gh pr review`, or `gh pr edit`, in any mode. Reading the PR (Step 4.7) and downloading its screenshots (Step 4.8b) is read-only.
@@ -850,11 +853,11 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 
 ## Examples
 
-**"fresh review my changes before I commit"** on a branch that fixes an off-by-one in invoice totals → Pass U: `TIER: low` — no part or link changes. Chat: `**Risk: low.** No architecture change — the fix stays inside invoice totals. Running the code review.` Pass I and `/cso` run. Chat: `**COMMIT-WITH-FIXES.** No blockers, one should-fix finding.` with one plain sentence, and the offer to fix it.
+**"fresh review my changes before I commit"** on a branch that fixes an off-by-one in invoice totals → Pass U: `TIER: low` — no part or link changes. Chat: `**Risk: low.** No architecture change — the fix stays inside invoice totals. Running the code review.` Pass I and Pass B run. Chat: `**COMMIT-WITH-FIXES.** No blockers, one should-fix finding.` with one plain sentence, and the offer to fix it.
 
 **"fresh review"** on a branch that adds a retry wrapper around the payment provider client → Pass U: `TIER: medium` — a new retry mechanism inside the Checkout context. The brief: BEFORE shows Checkout calling the Payment provider once; AFTER adds a `Retry policy` service between them, marked added. Summary: checkout no longer fails on the first provider timeout; the cost is that a charge can now be sent more than once, so the provider link must be safe to repeat. The code review runs in the same turn. Chat gets one blocker: `A retried payment can charge the customer twice when the provider is slow.`
 
-**"review PR 42"** that moves refund records from Billing into a new Ledger context and publishes a `Refund issued` event → Pass U: `TIER: high`. The brief shows BEFORE (Billing owns refunds) and AFTER (Ledger owns them, Billing listens to the event), two paragraphs, and the two screenshots from the PR description because the refund page changed. Codex becomes a must. The run stops: `Say "go" to run the code review, or tell me what you would change in the design.` The user says "go"; Pass I, `/cso`, and Codex run; the findings are asks for the author.
+**"review PR 42"** that moves refund records from Billing into a new Ledger context and publishes a `Refund issued` event → Pass U: `TIER: high`. The brief shows BEFORE (Billing owns refunds) and AFTER (Ledger owns them, Billing listens to the event), two paragraphs, and the two screenshots from the PR description because the refund page changed. Codex becomes a must. The run stops: `Say "go" to run the code review, or tell me what you would change in the design.` The user says "go"; Pass I, Pass B, and Codex run; the findings are asks for the author.
 
 **"review PR 42"**, and the user answers the brief with "refunds must stay in Billing" → `ARCH_GATE='rejected'`. No code review. `**REQUEST-CHANGES.** The architecture was not approved; the code was not reviewed.` with the objection as the one blocker.
 
