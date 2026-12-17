@@ -24,7 +24,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade-all.sh"
 ```
 
 The script runs, in order: Homebrew (update/upgrade/cask/cleanup/autoremove), gstack
-(inline non-interactive git upgrade + migrations), and the `claude plugins` updates. The
+(its own `bin/gstack-upgrade`, on the release channel gstack is configured for), and the `claude plugins` updates. The
 plugin step is a discovery loop: it enumerates every installed plugin from `claude plugins
 list --json` and updates each (`upgrade-all` self last), so no plugin is ever missed because a
 hardcoded list went stale. Plugins synced from claude.ai (`@synced`) cannot be updated here, so
@@ -41,6 +41,8 @@ Claude Code plugin the loop touched.
 
 - An `UPGRADED` plugin line reads `old → new (id)`. Always relay both versions, for example
   "fresh-review 0.19.0 → 0.20.0". A `CURRENT` plugin line reads `version (id)`.
+- A `gstack: SKIPPED` line with `UPGRADE_BUSY` means a live session holds the install. Nothing
+  changed, and the next run retries. A `gstack: FAILED` line carries gstack's own reason and fix.
 - A `SKIPPED — synced from claude.ai` line is expected, not a failure. The plugin is managed
   on claude.ai. Mention it in one short line, or group these lines together.
 - A `marketplace: FAILED` line means the marketplace refresh failed, so the versions may be
