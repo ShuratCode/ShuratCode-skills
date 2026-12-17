@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.32.2 — 2026-12-17
+
+### `upgrade-all` 0.6.1 → 0.6.2: upgrade gstack with gstack's own command
+
+Each run did `git stash` and `git reset --hard origin/main` in the gstack install and never
+dropped the stash. One install collected 135 stashes, almost all of generated files.
+
+- **`bin/gstack-upgrade` does the upgrade.** It is fast-forward only, never stashes or resets,
+  runs setup and migrations, and refuses when a tracked file has a real edit.
+- **The release channel is respected.** A team install follows gstack's `stable` branch. Before,
+  the script always moved it to `main`.
+- **Two generated files are restored before and after the upgrade:** `gstack/llms.txt` and
+  `docs/context-bill.md`. Setup can rewrite them, and gstack then refuses the next upgrade.
+- **Clear reasons.** `FAILED` shows gstack's own message. A live session that holds the install
+  gives `SKIPPED`.
+
 ## 0.32.1 — 2026-12-02
 
 ### `fresh-review` 0.22.0 → 0.22.1: a plain security pass replaces `/cso`

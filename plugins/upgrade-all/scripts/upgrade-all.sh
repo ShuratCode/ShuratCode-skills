@@ -64,48 +64,49 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 2) gstack (inline git-install upgrade; non-interactive)
+# 2) gstack
 # ---------------------------------------------------------------------------
+GS_GENERATED_FILES=(gstack/llms.txt docs/context-bill.md)
+
+restore_gstack_generated_files() {
+  local f
+  for f in "${GS_GENERATED_FILES[@]}"; do
+    git -C "$GS_DIR" checkout -q HEAD -- "$f" >> "$LOG" 2>&1 || true
+  done
+}
+
+run_gstack_upgrade() {
+  echo "### gstack-upgrade in $GS_DIR" >> "$LOG"
+  (cd "$GS_DIR" && bin/gstack-upgrade) 2>&1 | tee -a "$LOG"
+  return "${PIPESTATUS[0]}"
+}
+
 GS_DIR=""
 for d in "$HOME/.claude/skills/gstack" "$HOME/.gstack/repos/gstack"; do
   [ -d "$d/.git" ] && { GS_DIR="$d"; break; }
 done
-if [ -n "$GS_DIR" ]; then
-  GS_OLD=$(cat "$GS_DIR/VERSION" 2>/dev/null || echo "unknown")
-  (
-    cd "$GS_DIR" || exit 1
-    echo "### gstack upgrade in $GS_DIR" >> "$LOG"
-    git stash >> "$LOG" 2>&1 || true
-    git fetch origin >> "$LOG" 2>&1
-    git reset --hard origin/main >> "$LOG" 2>&1
-    ./setup >> "$LOG" 2>&1
-  )
-  GS_RC=$?
-  GS_NEW=$(cat "$GS_DIR/VERSION" 2>/dev/null || echo "unknown")
-  # Run any pending migrations (idempotent), best-effort.
-  MIG="$GS_DIR/gstack-upgrade/migrations"
-  if [ "$GS_RC" -eq 0 ] && [ -d "$MIG" ] && [ "$GS_OLD" != "unknown" ]; then
-    for m in $(find "$MIG" -maxdepth 1 -name 'v*.sh' -type f 2>/dev/null | sort -V); do
-      mv="$(basename "$m" .sh | sed 's/^v//')"
-      if [ "$(printf '%s\n%s' "$GS_OLD" "$mv" | sort -V | head -1)" = "$GS_OLD" ] && [ "$GS_OLD" != "$mv" ]; then
-        echo "### migration $mv" >> "$LOG"
-        bash "$m" >> "$LOG" 2>&1 || echo "  migration $mv non-fatal error" >> "$LOG"
-      fi
-    done
-    # Clear update-check cache so the next skill run doesn't re-prompt.
-    mkdir -p "$HOME/.gstack"
-    echo "$GS_OLD" > "$HOME/.gstack/just-upgraded-from"
-    rm -f "$HOME/.gstack/last-update-check" "$HOME/.gstack/update-snoozed"
-  fi
-  if [ "$GS_RC" -ne 0 ]; then
-    add "gstack" "FAILED" "git/setup failed (was $GS_OLD)"
-  elif [ "$GS_OLD" = "$GS_NEW" ]; then
-    add "gstack" "CURRENT" "v$GS_NEW"
-  else
-    add "gstack" "UPGRADED" "v$GS_OLD → v$GS_NEW"
-  fi
-else
+if [ -z "$GS_DIR" ]; then
   add "gstack" "SKIPPED" "no git install found"
+elif [ ! -x "$GS_DIR/bin/gstack-upgrade" ]; then
+  add "gstack" "FAILED" "bin/gstack-upgrade not found, run /gstack-upgrade once"
+else
+  restore_gstack_generated_files
+  GS_OUT=$(run_gstack_upgrade)
+  GS_RC=$?
+  restore_gstack_generated_files
+  GS_VERSION=$(head -1 "$GS_DIR/VERSION" 2>/dev/null || echo "unknown")
+  GS_MOVE=$(printf '%s\n' "$GS_OUT" | sed -n 's/^gstack-upgrade: upgraded \(.*\) -> \(.*\)$/v\1 → v\2/p' | head -1)
+  GS_ERROR=$(printf '%s\n' "$GS_OUT" | grep '^gstack-upgrade: ' | tail -1)
+  GS_ERROR="${GS_ERROR#gstack-upgrade: }"
+  if [ "$GS_RC" -ne 0 ] && [[ "$GS_OUT" == *"(UPGRADE_BUSY)"* ]]; then
+    add "gstack" "SKIPPED" "v$GS_VERSION, $GS_ERROR"
+  elif [ "$GS_RC" -ne 0 ]; then
+    add "gstack" "FAILED" "v$GS_VERSION, ${GS_ERROR:-gstack-upgrade exited $GS_RC}"
+  elif [ -n "$GS_MOVE" ]; then
+    add "gstack" "UPGRADED" "$GS_MOVE"
+  else
+    add "gstack" "CURRENT" "v$GS_VERSION"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
