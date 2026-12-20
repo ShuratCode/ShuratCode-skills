@@ -64,17 +64,19 @@ If a needed server or tool is missing or hangs for more than 2 minutes, stop and
 
 ## Step 3: Triage (you do this)
 
-Read Phase 0 of the repo's `docs/pipeline.md` (`git ls-files | grep 'docs/pipeline.md'`). If Shaked asked "first find out if it is still needed", answer that before you pick a track. Pick one track:
+Read Phase 0 of the repo's `docs/pipeline.md` (`git ls-files | grep 'docs/pipeline.md'`). If Shaked asked "first find out if it is still needed", answer that before you pick a track.
 
-| Track | Stages |
-|---|---|
-| `feature` (any behavior, auth, or infra change) | spec → design → build → review → qa → harvest → ship |
-| `new-lane` | the same; the design child also runs `/lattice:architecture-compass` |
-| `bug` | build (`/lattice:bug-fix`) → review → qa → harvest → ship |
-| `refactor` | build (`/lattice:refactor-safely`) → review → qa → harvest → ship |
-| `fast` (trivial, docs, config) | build → review → ship |
+Pick the track yourself, every time, from the Asana task (title, description, subtasks, type) and a quick look at the code it touches:
 
-When in doubt between `fast` and `feature`, pick `feature`. A skipped spec and design is the mistake Shaked has flagged before. Skip QA for a library or docs-only change: `set <ticket> qa status=skipped`.
+| Track | When | Stages |
+|---|---|---|
+| `small` | the diff fits in one sentence, or docs or config only | small (one child: implement → tests → `/fresh-review` → draft PR) |
+| `medium` | a bug, a refactor, or a feature under about 300 lines with no new contract | build → review → qa → ship |
+| `large` | a new feature, a new lane, or any auth, infra, migration, or cross-service contract change | spec → design → build → review → qa → harvest → ship |
+
+When in doubt, pick the larger track. A skipped spec and design on real feature work is the mistake Shaked has flagged before. For `medium`, also name the kind (bug, refactor, or feature) so the build child runs the right skill. For a new lane, the design child also runs `/lattice:architecture-compass`. Skip QA when there is no UI or API surface to try: `set <ticket> qa status=skipped`.
+
+Tell Shaked the track and a one-line reason in the first status. He can override it with one word ("small", "medium", "large"); then re-init with `--force`.
 
 Create the state. It holds the stage table and the nudge count, so it survives a compaction:
 
@@ -148,7 +150,7 @@ Every message to Shaked has at most two short lines of prose, then:
 
 ## Examples
 
-**"run triage for https://app.asana.com/…/task/1220109337714797"** → preflight, read the task, not closed, `feature` track, init the state, start the spec child (`user_asked`), tables.
+**"run triage for https://app.asana.com/…/task/1220109337714797"** → preflight, read the task, not closed, `large` track, init the state, start the spec child (`user_asked`), tables.
 
 **A build child's note: `status: waiting`, `waiting_for: make test-all`** → `CONTRACT: skipped`, set waiting, tables. No nudge.
 

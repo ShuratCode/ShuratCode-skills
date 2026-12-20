@@ -60,15 +60,15 @@ has "$TMP/out" "MISSING: requirements" "names the requirements path"
 has "$TMP/out" "MISSING: approved" "names the approval"
 
 echo "design"
-DESIGN=("stage: design" "status: done" "commit: $SHA" "next: Run /lattice:code-forge." \
-  "plan_eng_review: done — 2 gaps settled" "plan_design_review: not-needed" "plan_devex_review: done — ok")
+DESIGN=("stage: design" "status: done" "commit: $SHA" "next: Run /lattice:code-forge.")
 report "${DESIGN[@]}" "design_doc: .lattice/contexts/token.md"; run
 want "$TMP/out" CONTRACT met "approved design"
 report "${DESIGN[@]}" "design_doc: .lattice/contexts/draft.md"; run
 has "$TMP/out" "does not say status: approved" "draft design is not done"
-report "stage: design" "status: done" "commit: $SHA" "next: x" "design_doc: .lattice/contexts/token.md" \
-  "plan_eng_review: not-needed" "plan_design_review: not-needed" "plan_devex_review: not-needed"; run
-has "$TMP/out" "MISSING: plan_eng_review" "plan-eng-review is always required"
+report "${DESIGN[@]}" "design_doc: .lattice/contexts/token.md" "test_matrix: done — 6 cases"; run
+want "$TMP/out" CONTRACT met "design with a test matrix"
+report "${DESIGN[@]}" "design_doc: .lattice/contexts/token.md" "test_matrix: later"; run
+has "$TMP/out" "MISSING: test_matrix" "test matrix must be done when given"
 
 echo "build"
 BUILD=("stage: build" "status: done" "commit: $SHA" "scope: PR 2" "lint: make lint — pass")
@@ -85,7 +85,7 @@ report "stage: build" "status: done" "commit: deadbeef" "scope: all" "lint: none
 has "$TMP/out" "MISSING: commit" "unknown commit"
 
 echo "review"
-REVIEW=("stage: review" "status: done" "commit: $SHA" "next: Run /qa on this branch." \
+REVIEW=("stage: review" "status: done" "commit: $SHA" "next: Run QA on this branch." \
   "should_fix: 1" "report: runs/report.md" "range: $SHA..$SHA")
 report "${REVIEW[@]}" "verdict: **COMMIT-WITH-FIXES.** 0 blockers, 1 should-fix" "blockers: 0" \
   "findings:" "- The retry loop has no limit."; run
@@ -112,11 +112,23 @@ want "$TMP/out" CONTRACT met "qa with evidence"
 report "stage: qa" "status: done" "commit: $SHA" "next: x" "result: pass" "env: stg" \
   "evidence: qa/missing.png" "bugs: none"; run
 has "$TMP/out" "MISSING: evidence" "missing evidence file"
-report "stage: harvest" "status: done" "commit: $SHA" "next: Run /ship." "learnings: 0" "index: unchanged"; run
+report "stage: harvest" "status: done" "commit: $SHA" "next: Open the draft PR." "learnings: 0" "index: unchanged"; run
 want "$TMP/out" CONTRACT met "harvest with zero learnings"
 report "stage: ship" "status: done" "commit: $SHA" "next: x" "pr: https://github.com/o/r/pull/7" \
   "head: $SHA" "ci: pending" "draft: no" "autofix: on"; run
 has "$TMP/out" "MISSING: draft" "ship must open a draft"
+
+echo "small"
+SMALL=("stage: small" "status: done" "commit: $SHA" "next: x" "tests: make test — pass" "lint: none" \
+  "should_fix: 0" "findings: none" "report: runs/report.md" "range: $SHA..$SHA" \
+  "pr: https://github.com/o/r/pull/8" "head: $SHA" "ci: pending" "draft: yes" "autofix: on")
+report "${SMALL[@]}" "verdict: COMMIT" "blockers: 0"; run
+want "$TMP/out" CONTRACT met "full small report"
+report "${SMALL[@]}" "verdict: COMMIT-WITH-FIXES" "blockers: 1"; run
+has "$TMP/out" "MISSING: blockers" "small opens no PR with blockers"
+report "stage: small" "status: done" "commit: $SHA" "next: x" "tests: make test — pass" "lint: none"; run
+has "$TMP/out" "MISSING: verdict" "small needs the review fields"
+has "$TMP/out" "MISSING: pr" "small needs the ship fields"
 
 echo "the last block wins"
 { printf '%s\n' "STAGE REPORT" "ticket: R-1" "stage: build" "status: waiting" "waiting_for: tests" "END STAGE REPORT"

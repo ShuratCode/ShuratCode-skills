@@ -8,7 +8,7 @@ The parent fills this template for every stage and passes it as the `prompt` of 
 <stage line, from the table below>
 
 Ticket: <ticket id> — <ticket title>. Asana: <task URL>.
-Branch: <branch>. Track: <feature | bug | refactor | fast | new-lane>.
+Branch: <branch>. Track: <small | medium | large>. Kind: <feature | bug | refactor | config | new-lane>.
 Inputs: <paths and SHAs from earlier stages; a design the parent sketched goes here marked "not approved">.
 
 Rules:
@@ -42,16 +42,17 @@ A list field takes one item per line under it, each starting with "- ". Never sh
 
 | Stage | Stage line | Done |
 |---|---|---|
+| small | Implement `<ticket>`, run the tests and lint, run `/fresh-review:review` and fix every blocker, then push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | Tests and lint pass, the review has 0 blockers, the draft PR is open, and Auto-fix is on. Never merge. |
 | spec | `/lattice:requirement-forge <ticket>` | Shaked approved the spec, and it is committed under `.lattice/requirements/`. |
-| design | `/lattice:design-blueprint <ticket>`, then run `/plan-eng-review` (always), `/plan-design-review` (UI surface), and `/plan-devex-review` (API or CLI surface) as parallel subagents | Shaked approved the design, the context doc says `status: approved`, and it is committed. |
-| build (feature, new-lane) | `/lattice:code-forge <ticket> <scope>` | The code is committed, and the tests and lint ran and passed. |
-| build (bug) | `/lattice:bug-fix <ticket>` | Same as build. |
-| build (refactor) | `/lattice:refactor-safely <ticket>` | Same as build. |
-| build (fast) | Implement `<ticket>`, then run `/lattice:review` | Same as build. |
+| design | `/lattice:design-blueprint <ticket>`, then list the failure modes and the test matrix in the context doc | Shaked approved the design, the context doc says `status: approved`, and it is committed. |
+| build (large) | `/lattice:code-forge <ticket> <scope>` | The code is committed, and the tests and lint ran and passed. |
+| build (medium bug) | Plan mode first, then `/lattice:bug-fix <ticket>` | Same as build. |
+| build (medium refactor) | Plan mode first, then `/lattice:refactor-safely <ticket>` | Same as build. |
+| build (medium feature) | Plan mode first, then `/lattice:code-forge <ticket> all` | Same as build. |
 | review | `/fresh-review:review` (add `--codex` when the build report said `codex: yes`) | The verdict and every finding are in the report. A high-risk architecture stop is status: blocked, needs: architecture go. |
-| qa | `/qa` on this branch, in a real browser, with seed data only | The QA result and its evidence files exist. |
+| qa | Verify this branch in the Browser pane (`mcp__Claude_Browser__*`) with seed data only; save the report and screenshots under `qa/` | The QA result and its evidence files exist. |
 | harvest | Harvest learnings and prune the requirements index for `<ticket>` (`/lattice:learning-harvest`) | Each learning bullet has Shaked's yes, and the index is pruned or left as is. |
-| ship | `/ship` — open the PR as a draft, bind it with the `ccd_pr` tools, and turn on Auto-fix | The draft PR is open, and Auto-fix is on. Never merge. |
+| ship | Push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | The draft PR is open, and Auto-fix is on. Never merge. |
 
 ## start_session inputs
 
@@ -62,5 +63,5 @@ A list field takes one item per line under it, each starting with "- ". Never sh
 | `name` | `<ticket lower>-<stage>`, for example `r-3182-build` |
 | `context` | `fresh` |
 | `model` | `sonnet`, unless Shaked named another model |
-| `use_worktree` | `true` for build, review fixes, and ship; the child works on `<branch>` |
+| `use_worktree` | `true` for small, build, review fixes, and ship; the child works on `<branch>` |
 | `background` | the ticket id, the track, and one line per finished stage with its commit |

@@ -20,7 +20,7 @@ Common fields, every stage:
 | Field | Rule |
 |---|---|
 | `ticket` | the ticket id, for example `R-3182` |
-| `stage` | one of `spec`, `design`, `build`, `review`, `qa`, `harvest`, `ship` |
+| `stage` | one of `small`, `spec`, `design`, `build`, `review`, `qa`, `harvest`, `ship` |
 | `status` | `done`, `waiting`, or `blocked` |
 | `waiting_for` | required when `status: waiting` — what will wake the child |
 | `needs` | required when `status: blocked` — the exact step Shaked must take |
@@ -39,6 +39,26 @@ findings:
 
 A row whose rule starts with `optional` or `required when` is not checked as always required. `scripts/orc-check.sh` reads the field names from the tables in this file, so a new row here becomes a required field. A new rule that needs more than "present" (a path that must exist, a fixed set of words) also needs a line in the script.
 
+## small
+
+The small track runs in one child: implement, test, `/fresh-review`, draft PR. Its report holds the build, review and ship fields together, and the parent checks all three rule sets.
+
+| Field | Rule |
+|---|---|
+| `tests` | the command that ran and its result: `make test-all — pass (412 passed)` |
+| `lint` | the command and its result, or `none` |
+| `verdict` | the full fresh-review verdict line |
+| `blockers` | a number; must be `0` before the PR opens |
+| `should_fix` | a number |
+| `findings` | one plain sentence per finding, or `none` |
+| `report` | the path to fresh-review's `report.md`; must exist |
+| `range` | the reviewed range, `<base sha>..<head sha>` |
+| `pr` | the PR URL |
+| `head` | the head SHA |
+| `ci` | the CI state |
+| `draft` | `yes` |
+| `autofix` | `on` |
+
 ## spec
 
 | Field | Rule |
@@ -51,9 +71,7 @@ A row whose rule starts with `optional` or `required when` is not checked as alw
 | Field | Rule |
 |---|---|
 | `design_doc` | a path under `.lattice/contexts/`; must exist and hold `status: approved` |
-| `plan_eng_review` | `done` and its result in one line |
-| `plan_design_review` | `done` and its result, or `not-needed` (no UI surface) |
-| `plan_devex_review` | `done` and its result, or `not-needed` (no API or CLI surface) |
+| `test_matrix` | optional: `done` when the context doc lists the failure modes and the test matrix |
 
 ## build
 
