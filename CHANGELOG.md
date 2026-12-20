@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.33.0 — 2026-12-20
+
+### `orchestrator` 0.1.0 → 0.2.0: small, medium and large tracks
+
+Every ticket ran all seven stages, even a one-line fix. Triage now reads the Asana ticket and
+picks a track, and the pipeline no longer calls gstack.
+
+- **Three tracks.** `small` runs one child session: implement, tests, `/fresh-review`, draft PR.
+  `medium` runs build, review, qa and ship. `large` runs all seven stages. Shaked can override
+  the pick with one word.
+- **No gstack stages.** Design lists failure modes and an optional `test_matrix: done` instead of
+  the plan reviews. QA uses the Browser pane. Ship pushes and opens a draft PR with `gh`.
+- **Time per stage.** The state file has `started` and `done` columns, and
+  `orc-state.sh metrics <ticket>` prints the time per stage and the total.
+
+### `fresh-review` 0.22.1 → 0.23.0: no gstack paths
+
+- **Removed:** the `--army` flag and Pass R, the ship gate, and the gstack review-log handoff.
+- **Diagrams render with `mmdc` only.**
+- **The preflight drops `HAS_GSTACK` and `CODEX_CFG`.**
+
+### `upgrade-all` 0.6.2 → 0.7.0: no gstack step
+
+The run upgrades Homebrew and the Claude Code plugins. The gstack upgrade step is gone.
+
 ## 0.32.2 — 2026-12-17
 
 ### `upgrade-all` 0.6.1 → 0.6.2: upgrade gstack with gstack's own command
