@@ -64,53 +64,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 2) gstack
-# ---------------------------------------------------------------------------
-GS_GENERATED_FILES=(gstack/llms.txt docs/context-bill.md)
-
-restore_gstack_generated_files() {
-  local f
-  for f in "${GS_GENERATED_FILES[@]}"; do
-    git -C "$GS_DIR" checkout -q HEAD -- "$f" >> "$LOG" 2>&1 || true
-  done
-}
-
-run_gstack_upgrade() {
-  echo "### gstack-upgrade in $GS_DIR" >> "$LOG"
-  (cd "$GS_DIR" && bin/gstack-upgrade) 2>&1 | tee -a "$LOG"
-  return "${PIPESTATUS[0]}"
-}
-
-GS_DIR=""
-for d in "$HOME/.claude/skills/gstack" "$HOME/.gstack/repos/gstack"; do
-  [ -d "$d/.git" ] && { GS_DIR="$d"; break; }
-done
-if [ -z "$GS_DIR" ]; then
-  add "gstack" "SKIPPED" "no git install found"
-elif [ ! -x "$GS_DIR/bin/gstack-upgrade" ]; then
-  add "gstack" "FAILED" "bin/gstack-upgrade not found, run /gstack-upgrade once"
-else
-  restore_gstack_generated_files
-  GS_OUT=$(run_gstack_upgrade)
-  GS_RC=$?
-  restore_gstack_generated_files
-  GS_VERSION=$(head -1 "$GS_DIR/VERSION" 2>/dev/null || echo "unknown")
-  GS_MOVE=$(printf '%s\n' "$GS_OUT" | sed -n 's/^gstack-upgrade: upgraded \(.*\) -> \(.*\)$/v\1 → v\2/p' | head -1)
-  GS_ERROR=$(printf '%s\n' "$GS_OUT" | grep '^gstack-upgrade: ' | tail -1)
-  GS_ERROR="${GS_ERROR#gstack-upgrade: }"
-  if [ "$GS_RC" -ne 0 ] && [[ "$GS_OUT" == *"(UPGRADE_BUSY)"* ]]; then
-    add "gstack" "SKIPPED" "v$GS_VERSION, $GS_ERROR"
-  elif [ "$GS_RC" -ne 0 ]; then
-    add "gstack" "FAILED" "v$GS_VERSION, ${GS_ERROR:-gstack-upgrade exited $GS_RC}"
-  elif [ -n "$GS_MOVE" ]; then
-    add "gstack" "UPGRADED" "$GS_MOVE"
-  else
-    add "gstack" "CURRENT" "v$GS_VERSION"
-  fi
-fi
-
-# ---------------------------------------------------------------------------
-# 3) Claude plugins
+# 2) Claude plugins
 #
 # Update loop: enumerate whatever `claude plugins list --json` reports and update
 # each one, so the set is never a stale hardcoded list — a newly installed plugin is
