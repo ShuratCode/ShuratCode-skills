@@ -16,12 +16,12 @@ format. Chat is the odd one out: it has no marketplace and takes zip uploads onl
 
 | Plugin | What it does | Requires |
 |---|---|---|
-| **fresh-review** | Architect-first review with enforced producer/reviewer context separation. Sets an architecture risk tier: low runs the code review on its own; medium and high show a brief — before and after diagrams in DDD language, up to two paragraphs, the PR's screenshots when the UI changed — and high waits for your go. The code review — a fast implementation pass and an isolated security audit, plus lattice when the feature has a lattice context — runs in context-isolated subagents, and findings come back as plain sentences. | `lattice` (auto-installed), gstack (manual) |
-| **upgrade-all** | One-shot local maintenance: Homebrew formulas + casks + cleanup, gstack upgrade with migrations, and `claude plugins update` for lattice / aws-core / sparkpilot. Prints one summary block instead of streaming every command. | Homebrew, gstack, `claude` CLI — all optional, each degrades to `SKIPPED` |
+| **fresh-review** | Architect-first review with enforced producer/reviewer context separation. Sets an architecture risk tier: low runs the code review on its own; medium and high show a brief — before and after diagrams in DDD language, up to two paragraphs, the PR's screenshots when the UI changed — and high waits for your go. The code review — a fast implementation pass and an isolated security audit, plus lattice when the feature has a lattice context — runs in context-isolated subagents, and findings come back as plain sentences. | `lattice` (auto-installed) |
+| **upgrade-all** | One-shot local maintenance: Homebrew formulas + casks + cleanup, and `claude plugins update` for lattice / aws-core / sparkpilot. Prints one summary block instead of streaming every command. | Homebrew, `claude` CLI — all optional, each degrades to `SKIPPED` |
 | **pull-all** | Point it at a directory; it finds every git repo underneath and fast-forwards each one's main branch from origin, in parallel. Never switches branches, never merges non-fast-forward, never touches a dirty tree. Reports one worst-first line per repo. | git |
 | **worktree-cleanup** | Classifies the linked worktrees of a repo and, once you approve them, removes only the ones that are safe — never a worktree with uncommitted changes, unpublished commits, gitignored local files, or a lock, and never the primary. Dry-run by default. | git |
 | **restaurant-search** | Finds restaurants through three gates — in the right area, verifiably open at the target time in the *restaurant's* timezone, and with a menu that verifiably contains a qualifying dish. Never fills gaps with plausible guesses. | nothing |
-| **orchestrator** | Drives one ticket through the pipeline — triage, spec, design, build, review, QA, harvest, ship — with one child session per stage. Each child ends with a STAGE REPORT that a script checks against its contract; a miss gets one nudge, a second miss stops and asks you. Every status is a table, and approval gates wait for your words. | Claude desktop app session tools, `gh`, Asana MCP, lattice and gstack skills |
+| **orchestrator** | Drives one ticket through the pipeline. Triage reads the ticket and picks a track: small (one session — implement, tests, review, draft PR), medium (build, review, QA, ship) or large (spec, design, build, review, QA, harvest, ship), with one child session per stage. Each child ends with a STAGE REPORT that a script checks against its contract; a miss gets one nudge, a second miss stops and asks you. Every status is a table, and approval gates wait for your words. | Claude desktop app session tools, `gh`, Asana MCP, lattice skills |
 | **everything** | Meta-plugin with no skills of its own. Installing it pulls in every other plugin. | — |
 
 ## Install — Claude Code
@@ -66,15 +66,12 @@ Requires Claude Code **≥ 2.1.143**.
 ### What dependencies cannot do
 
 `dependencies` resolves **plugins in marketplaces**. It cannot clone a git repo or install
-a system package. So these are *not* auto-installed:
+a system package. So this is *not* auto-installed:
 
-- **gstack** — a git clone at `~/.claude/skills/gstack`, not a plugin. `fresh-review`
-  detects it at preflight and reports which review passes it can actually run; with gstack
-  absent it runs the lattice pass alone and labels the verdict single-lens.
 - **Homebrew** and the `claude` CLI — `upgrade-all` marks each missing component `SKIPPED`
   rather than failing.
 
-Both skills degrade honestly instead of pretending. See [CHANGELOG.md](CHANGELOG.md).
+It degrades honestly instead of pretending. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install — Claude Desktop (Cowork)
 
