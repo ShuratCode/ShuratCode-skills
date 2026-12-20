@@ -5,7 +5,7 @@
 # The vocabulary source is reported, never assumed. A narrative written in the
 # repo's own ubiquitous language and one written in generic textbook DDD terms
 # read almost identically and are worth very different amounts, so VOCAB is a
-# labelled output in the same way HAS_GSTACK is: the reader is told which lens
+# labelled output: the reader is told which lens
 # they got.
 #
 # Resolution order:

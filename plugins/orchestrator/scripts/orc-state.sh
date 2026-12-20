@@ -2,7 +2,7 @@
 
 set -u
 
-CMD="${1:?usage: orc-state.sh <init|set|nudge|table|path> <ticket> [...]}"
+CMD="${1:?usage: orc-state.sh <init|set|nudge|table|metrics|path> <ticket> [...]}"
 TICKET="${2:?usage: orc-state.sh $CMD <ticket> [...]}"
 shift 2
 
@@ -15,17 +15,18 @@ fi
 
 python3 - "$DIR" "$CMD" "$TICKET" "$@" <<'PY'
 import csv, os, re, sys
+from datetime import datetime, timezone
 
 state_dir, cmd, ticket, *args = sys.argv[1:]
 
 TRACKS = {
-    "feature":  ["spec", "design", "build", "review", "qa", "harvest", "ship"],
-    "new-lane": ["spec", "design", "build", "review", "qa", "harvest", "ship"],
-    "bug":      ["build", "review", "qa", "harvest", "ship"],
-    "refactor": ["build", "review", "qa", "harvest", "ship"],
-    "fast":     ["build", "review", "ship"],
+    "small":  ["small"],
+    "medium": ["build", "review", "qa", "ship"],
+    "large":  ["spec", "design", "build", "review", "qa", "harvest", "ship"],
 }
-COLS = ["stage", "session", "name", "status", "contract", "needs", "attempts"]
+ALIASES = {"fast": "small", "bug": "medium", "refactor": "medium", "feature": "large", "new-lane": "large"}
+COLS = ["stage", "session", "name", "status", "contract", "needs", "attempts", "started", "done"]
+CLOSED = ["done", "skipped", "stopped"]
 STATUSES = ["not started", "running", "waiting", "blocked", "done", "skipped", "stopped"]
 CONTRACTS = ["-", "met", "unmet (nudged)", "unmet (stopped)"]
 KEYS = ["session", "name", "status", "contract", "needs"]
@@ -47,7 +48,11 @@ def load():
     if not os.path.isfile(path):
         fail("no_state")
     with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    for r in rows:
+        for c in COLS:
+            r[c] = r.get(c) or ""
+    return rows
 
 
 def save(rows):
@@ -67,6 +72,19 @@ def row_for(rows, stage):
     fail("no_such_stage")
 
 
+def now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse(ts):
+    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def span(seconds):
+    m = int(seconds // 60)
+    return f"{m // 60}h {m % 60:02d}m"
+
+
 def cell(v):
     return v.replace("|", "\\|") if v else "—"
 
@@ -76,13 +94,16 @@ if cmd == "path":
     sys.exit(0)
 
 if cmd == "init":
-    if not args or args[0] not in TRACKS:
+    track = ALIASES.get(args[0], args[0]) if args else ""
+    if track not in TRACKS:
         fail("bad_track")
     if os.path.isfile(path) and "--force" not in args:
         fail("state_exists")
     save([{"stage": s, "session": "", "name": "", "status": "not started",
-           "contract": "-", "needs": "", "attempts": "0"} for s in TRACKS[args[0]]])
+           "contract": "-", "needs": "", "attempts": "0", "started": "", "done": ""}
+          for s in TRACKS[track]])
     print("STATUS: ok")
+    print(f"TRACK: {track}")
     print(f"STATE: {path}")
     sys.exit(0)
 
@@ -102,6 +123,13 @@ if cmd == "set":
         if k == "contract" and v not in CONTRACTS:
             fail("bad_contract")
         r[k] = v
+    if r["status"] == "running" and not r["started"]:
+        r["started"] = now()
+    if r["status"] in CLOSED and not r["done"]:
+        r["started"] = r["started"] or now()
+        r["done"] = now()
+    if r["status"] not in CLOSED:
+        r["done"] = ""
     save(rows)
     print("STATUS: ok")
     sys.exit(0)
@@ -121,6 +149,7 @@ if cmd == "nudge":
     else:
         r["contract"] = "unmet (stopped)"
         r["status"] = "stopped"
+        r["done"] = r["done"] or now()
         save(rows)
         print("STATUS: ok")
         print("NUDGE: refused")
@@ -138,6 +167,25 @@ if cmd == "table":
             session = "—"
         contract = "—" if r["contract"] == "-" else r["contract"]
         print(f"| {r['stage'].upper()} | {session} | {r['status']} | {contract} | {cell(r['needs'])} |")
+    sys.exit(0)
+
+if cmd == "metrics":
+    rows = load()
+    print("| Stage | Started | Done | Time |")
+    print("|---|---|---|---|")
+    starts, ends = [], []
+    for r in rows:
+        took = "—"
+        if r["started"]:
+            starts.append(parse(r["started"]))
+        if r["done"]:
+            ends.append(parse(r["done"]))
+        if r["started"] and r["done"]:
+            took = span((parse(r["done"]) - parse(r["started"])).total_seconds())
+        print(f"| {r['stage'].upper()} | {cell(r['started'])} | {cell(r['done'])} | {took} |")
+    finished = all(r["status"] in CLOSED for r in rows)
+    total = span((max(ends) - min(starts)).total_seconds()) if starts and ends and finished else "—"
+    print(f"TOTAL: {total}")
     sys.exit(0)
 
 fail("bad_command")

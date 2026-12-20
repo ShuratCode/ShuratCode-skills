@@ -131,8 +131,7 @@ def coverage_of(entry):
               for p in entry.get("passes") or []}
     if entry.get("schema", 0) >= 13:
         needed = {"implementation", "security"} \
-            | ({"lattice"} if entry.get("lattice_context") else set()) \
-            | ({"review"} if entry.get("army_requested") else set())
+            | ({"lattice"} if entry.get("lattice_context") else set())
     else:
         needed = {"lattice", "security", "review"}
     needed |= {"codex"} if entry.get("codex_requested") else set()

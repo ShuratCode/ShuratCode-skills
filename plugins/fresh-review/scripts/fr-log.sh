@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # fr-log.sh <RUN_DIR> — Step 10. Validates $RUN_DIR/run.json, appends it as one
-# line to the durable index, prunes old run directories, and pings the gstack
-# timeline.
+# line to the durable index, and prunes old run directories.
 #
 # The skill writes run.json itself — only it knows the per-pass wall times, finding
 # counts, and triage buckets. This script owns the parts that must not be done by
@@ -46,12 +45,5 @@ if [ -d "$REPORT_DIR/runs" ]; then
   done < <(ls -1dt "$REPORT_DIR"/runs/*/ 2>/dev/null | tail -n +$((RETENTION + 1)))
 fi
 echo "PRUNED: $PRUNED"
-
-if [ -n "$GSTACK_BIN" ] && [ -x "$GSTACK_BIN/gstack-timeline-log" ]; then
-  T1=$(date +%s)
-  "$GSTACK_BIN/gstack-timeline-log" \
-    "{\"skill\":\"fresh-review\",\"event\":\"completed\",\"branch\":\"$BRANCH\",\"outcome\":\"${FR_STATUS:-unknown}\",\"duration_s\":\"$((T1 - T0))\"}" \
-    >/dev/null 2>&1 || true
-fi
 
 echo "=== END ==="

@@ -17,7 +17,7 @@ This skill makes the parent's job explicit: start each stage, check each child's
 
 The stage list is not invented. It comes from:
 
-- `~/activate/vi-activate/docs/pipeline.md`, the team's single source of truth for the phases.
+- `~/activate/vi-hub/activate/docs/pipeline.md`, the team's single source of truth for the phases.
 - About 15 orchestrator sessions in `~/.claude/projects/-Users-shaked-eyal-activate-vi-hub--claude-worktrees-*` (for example `dev-pipeline-triage-37c8df` session `eedb1794`, `dev-pipeline-starting-point-d0997a` session `4c189582`, `review-pr-5926-1faf1e` session `3ca07f74`), with 172 `start_session` calls in total.
 - The memory notes in `~/.claude/projects/-Users-shaked-eyal-activate-vi-hub/memory/` named `orchestrator-*` and `handoffs-*`.
 
@@ -32,13 +32,13 @@ The handoff pointed at `~/.claude/projects/-Users-shaked-eyal-activate/`. That f
 | 3 | DESIGN | child | `/lattice:design-blueprint`, then the plan reviews the surface needs |
 | 4 | BUILD | child | `/lattice:code-forge` (bug: `/lattice:bug-fix`, refactor: `/lattice:refactor-safely`) |
 | 5 | REVIEW | child | `/fresh-review:review` (`--codex` for auth, IaC, migration, cross-account) |
-| 6 | QA | child | `/qa` |
+| 6 | QA | child | Browser pane check with seed data |
 | 7 | HARVEST | child | harvest learnings and prune the requirements index |
-| 8 | SHIP | child | `/ship` |
+| 8 | SHIP | child | `gh pr create --draft` + Auto-fix |
 
 Phase 1 (SHAPE) is optional and rare, so the skill starts it only when Shaked asks. Phase 9 (post-ship: `/monitor-pr`, `/canary`) is out of scope: the ship child turns on Auto-fix, and the app wakes it.
 
-Triage picks a track, as `pipeline.md` Phase 0 says. A bug or refactor skips SPEC and DESIGN and rejoins at REVIEW. Trivial, docs, or config work takes the fast track. QA is skipped for libraries and docs.
+Triage picks a track from the Asana ticket on every run: `small` (one child runs implement → tests → review → draft PR), `medium` (build → review → qa → ship) or `large` (all stages). Shaked can override it with one word. QA is skipped when there is no UI or API surface. `orc-state.sh` stamps `started` and `done` on each stage, and `orc-state.sh metrics <ticket>` prints the time per stage.
 
 ## Why triage stays in the parent
 

@@ -2,12 +2,11 @@
 
 set -uo pipefail
 
-for pass in U I B A W F R X; do
+for pass in U I B A W F X; do
   case "$pass" in
     U|I|B) model=opus ;;
     A|W|F) model=sonnet ;;
     X) model=haiku ;;
-    R) model=inherit ;;
   esac
   override="FR_MODEL_$pass"
   case "${!override:-}" in

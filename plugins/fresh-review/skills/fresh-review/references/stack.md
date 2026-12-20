@@ -37,7 +37,7 @@ Skip unless `MODE` is `stack`. This step is the whole run in stack mode: no chec
 
 On `STACK: unresolved`, stop and say why. `REASON` is one of `gh_missing`, `no_stack_ref`, `bad_stack_ref`, `foreign_repo`, `gh_pr_list_failed`, `gh_pr_view_failed`, `pr_fetch_failed`, `no_merge_base`, or `stack_script_failed` (the script's stderr has the detail). Never fall back to reviewing one PR here.
 
-On `STACK: resolved` with `NEXT: review_here`, the stack is one PR. Do not print a plan or a handoff. Say `Stack of one PR (#<n>) — reviewing it here.`, then run Step 1 again with `REVIEW_ARGS` as the flags (it is `--pr <n>`, plus `--codex` and `--army` when this run had them) and follow the normal pr-remote flow from Step 1.5. The stack run directory is left as it is; the review has its own.
+On `STACK: resolved` with `NEXT: review_here`, the stack is one PR. Do not print a plan or a handoff. Say `Stack of one PR (#<n>) — reviewing it here.`, then run Step 1 again with `REVIEW_ARGS` as the flags (it is `--pr <n>`, plus `--codex` when this run had it) and follow the normal pr-remote flow from Step 1.5. The stack run directory is left as it is; the review has its own.
 
 On `STACK: resolved` with `NEXT: handoff`, print the plan, then the handoffs, and stop:
 
@@ -68,7 +68,7 @@ Rules for this step:
 - **Do not change the plan by hand.** The grouping is mechanical so that it is the same on every run and testable. If the user wants a different split, they say so and you re-run with the refs they want (`--stack "41,42"` and `--stack "43"`, for example).
 - **Do not add to the handoffs.** No PR titles, no summary of what a PR does, no view on the code. The handoff carries scope and mechanics only. Anything more reaches the review producer as the author's claim, and the next review triages against it.
 - **The units are independent.** They may run in any order or at the same time. Each one sets its own risk tier, and stops for approval on a high tier.
-- **`--codex` and `--army` carry over** to every handoff when this run had them. `--understood` never does: each unit's approval is its own.
+- **`--codex` carries over** to every handoff when this run had it. `--understood` never does: each unit's approval is its own.
 - **A re-review keeps the unit as planned.** Do not re-plan the stack to re-review one unit. If the user restacked and a re-review handoff fails with `since_pr_not_below`, re-run the orchestrator.
 
 ## Failure modes

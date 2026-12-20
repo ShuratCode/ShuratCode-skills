@@ -2,11 +2,11 @@
 name: upgrade-all
 description: >
   Run all routine local upgrades in one flow: Homebrew formulas and casks with cleanup,
-  gstack upgrade, and Claude Code plugin updates for every installed plugin (discovered from
+  and Claude Code plugin updates for every installed plugin (discovered from
   `claude plugins list`, so the set is never stale). Also reports plugins that are available
   in your marketplace but not installed yet. Use this whenever the user asks to "upgrade
-  all", "full upgrade run", "upgrade brew gstack lattice", "maintenance upgrade", or to
-  upgrade brew, gstack, and the Claude Code plugins together.
+  all", "full upgrade run", "upgrade brew and plugins", "maintenance upgrade", or to
+  upgrade brew and the Claude Code plugins together.
 allowed-tools:
   - Bash
   - Read
@@ -23,8 +23,7 @@ instead of streaming every command's output (token savings).
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade-all.sh"
 ```
 
-The script runs, in order: Homebrew (update/upgrade/cask/cleanup/autoremove), gstack
-(its own `bin/gstack-upgrade`, on the release channel gstack is configured for), and the `claude plugins` updates. The
+The script runs, in order: Homebrew (update/upgrade/cask/cleanup/autoremove), then the `claude plugins` updates. The
 plugin step is a discovery loop: it enumerates every installed plugin from `claude plugins
 list --json` and updates each (`upgrade-all` self last), so no plugin is ever missed because a
 hardcoded list went stale. Plugins synced from claude.ai (`@synced`) cannot be updated here, so
@@ -36,13 +35,11 @@ and writes verbose per-step output to a log file.
 
 Read only the SUMMARY block from the script's stdout. Each line is
 `component: STATUS — detail`, where STATUS is `UPGRADED`, `CURRENT`, `SKIPPED`, `FAILED`, or
-`AVAILABLE`. Relay it to the user as a concise summary covering brew, gstack, and each
+`AVAILABLE`. Relay it to the user as a concise summary covering brew and each
 Claude Code plugin the loop touched.
 
 - An `UPGRADED` plugin line reads `old → new (id)`. Always relay both versions, for example
   "fresh-review 0.19.0 → 0.20.0". A `CURRENT` plugin line reads `version (id)`.
-- A `gstack: SKIPPED` line with `UPGRADE_BUSY` means a live session holds the install. Nothing
-  changed, and the next run retries. A `gstack: FAILED` line carries gstack's own reason and fix.
 - A `SKIPPED — synced from claude.ai` line is expected, not a failure. The plugin is managed
   on claude.ai. Mention it in one short line, or group these lines together.
 - A `marketplace: FAILED` line means the marketplace refresh failed, so the versions may be

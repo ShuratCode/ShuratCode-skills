@@ -12,7 +12,8 @@ import os, re, subprocess, sys
 
 report_path, repo, contracts_path = sys.argv[1:4]
 
-STAGES = ["spec", "design", "build", "review", "qa", "harvest", "ship"]
+STAGES = ["small", "spec", "design", "build", "review", "qa", "harvest", "ship"]
+COMBINED = {"small": ["build", "review", "ship"]}
 VERDICTS = ["COMMIT-WITH-FIXES", "COMMIT", "DO-NOT-COMMIT",
             "APPROVE-WITH-COMMENTS", "APPROVE", "REQUEST-CHANGES"]
 STACK_RE = re.compile(
@@ -145,18 +146,20 @@ def bad(name, why):
         missing.append(f"{name} — {why}")
 
 
+checks = COMBINED.get(stage, [stage])
+
 sha = val(fields, "commit")
 if sha and not commit_ok(sha):
     bad("commit", f"{sha} does not resolve to a commit in the repo")
 
-if stage == "spec":
+if "spec" in checks:
     for p in paths(fields, "requirements"):
         if ".lattice/requirements/" not in p or not os.path.isfile(resolve(p)):
             bad("requirements", f"{p} is not a file under .lattice/requirements/")
     if "approved" in fields and val(fields, "approved").lower() != "yes":
         bad("approved", "Shaked has not approved the spec")
 
-if stage == "design":
+if "design" in checks:
     doc = val(fields, "design_doc").strip("`")
     if doc:
         full = resolve(doc)
@@ -164,14 +167,11 @@ if stage == "design":
             bad("design_doc", f"{doc} is not a file under .lattice/contexts/")
         elif not re.search(r"status\W{0,4}\s*approved", open(full, encoding="utf-8").read(), re.I):
             bad("design_doc", f"{doc} does not say status: approved")
-    for k in ("plan_eng_review", "plan_design_review", "plan_devex_review"):
-        v = val(fields, k).lower()
-        if v and not (v.startswith("done") or v.startswith("not-needed")):
-            bad(k, "must start with done or not-needed")
-    if val(fields, "plan_eng_review").lower().startswith("not-needed"):
-        bad("plan_eng_review", "plan-eng-review is required for every feature")
+    tm = val(fields, "test_matrix").lower()
+    if tm and not tm.startswith("done"):
+        bad("test_matrix", "must start with done")
 
-if stage == "build":
+if "build" in checks:
     t = val(fields, "tests")
     if t and result_of(t) != "pass":
         bad("tests", "must read '<command> — pass (...)'")
@@ -183,7 +183,7 @@ if stage == "build":
     if val(fields, "codex").lower() == "yes" and "--codex" not in val(fields, "next"):
         bad("next", "codex is yes, so the next line must ask for /fresh-review --codex")
 
-if stage == "review":
+if "review" in checks:
     verdict = val(fields, "verdict")
     word = re.split(r"[\s.:,]", verdict, 1)[0] if verdict else ""
     if word == "ARCH-PENDING":
@@ -211,7 +211,7 @@ if stage == "review":
         elif not STACK_RE.match(sr):
             bad("stack_report", "does not match the STACK REPORT shape")
 
-if stage == "qa":
+if "qa" in checks:
     r = val(fields, "result").lower()
     if r and r not in ("pass", "fail", "pass-with-fixes"):
         bad("result", "must be pass, fail, or pass-with-fixes")
@@ -219,13 +219,13 @@ if stage == "qa":
         if not os.path.exists(resolve(p)):
             bad("evidence", f"{p} does not exist")
 
-if stage == "harvest":
+if "harvest" in checks:
     if val(fields, "learnings") and not val(fields, "learnings").isdigit():
         bad("learnings", "must be a number")
     if val(fields, "index") and val(fields, "index").lower() not in ("pruned", "unchanged"):
         bad("index", "must be pruned or unchanged")
 
-if stage == "ship":
+if "ship" in checks:
     if val(fields, "pr") and not re.search(r"github\.com/[^/\s]+/[^/\s]+/pull/\d+", val(fields, "pr")):
         bad("pr", "must be a GitHub PR URL")
     if val(fields, "head") and not re.fullmatch(r"[0-9a-fA-F]{7,40}", val(fields, "head")):
@@ -234,6 +234,9 @@ if stage == "ship":
         bad("draft", "the PR must open as a draft")
     if val(fields, "autofix") and val(fields, "autofix").lower() != "on":
         bad("autofix", "Auto-fix must be on")
+
+if stage == "small" and val(fields, "blockers").isdigit() and int(val(fields, "blockers")) > 0:
+    bad("blockers", "fix every blocker before the PR opens")
 
 if missing:
     out(["STATUS: done", "CONTRACT: unmet"] + head + [f"MISSING: {m}" for m in missing])
