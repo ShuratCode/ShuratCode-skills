@@ -123,11 +123,11 @@ H1="$RD/handoff/unit-1.md"
 [ "$(head -1 "$RD/handoff/unit-1-rereview.md")" = "/fresh-review:review --pr 42 --since-pr 41 --delta" ] \
   && ok "a unit's re-review handoff adds --delta" \
   || bad "unit 1 re-review invocation" "--pr 42 --since-pr 41 --delta" "$(head -1 "$RD/handoff/unit-1-rereview.md")"
-stack flags 43 --codex --army --understood
+stack flags 43 --codex --understood
 FRD="$(cat "$TMP/flags.rd")"
-[ "$(head -1 "$FRD/handoff/unit-2.md")" = "/fresh-review:review --pr 43 --codex --army" ] \
-  && ok "--codex and --army carry over to every handoff" \
-  || bad "flag carry-over" "--pr 43 --codex --army" "$(head -1 "$FRD/handoff/unit-2.md")"
+[ "$(head -1 "$FRD/handoff/unit-2.md")" = "/fresh-review:review --pr 43 --codex" ] \
+  && ok "--codex carries over to every handoff" \
+  || bad "flag carry-over" "--pr 43 --codex" "$(head -1 "$FRD/handoff/unit-2.md")"
 grep -q -- "--understood" "$FRD"/handoff/*.md \
   && bad "--understood never carries over" "absent" "found" || ok "--understood never carries over"
 grep -q "SECRET TITLE" "$RD"/handoff/*.md \

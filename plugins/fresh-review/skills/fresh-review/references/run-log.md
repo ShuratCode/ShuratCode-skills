@@ -7,7 +7,7 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
  "ts_start":"<TS_START>","ts_end":"<now>","duration_s":0,
  "repo":"<repo>","branch":"<BRANCH>","base":"<BASE>",
  "mode":"<review|pr>","codex_requested":false,"codex_reason":"<none|asked|risk|tier>",
- "army_requested":false,"lattice_context":false,
+ "lattice_context":false,
  "architecture":{"tier":"<low|medium|high|unknown>","gate":"<auto|shown|approved|carried|pending|rejected|failed>","parts":0,"diagram":"<before,after|none>","ui_images":0},
  "comments":{"blocks":0,"lines":0},
  "pr":{"number":0,"url":"","state":"","head":"","drift":false},
@@ -31,12 +31,12 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
    {"name":"fix-check","status":"ok","duration_s":0,"fixed":0,"open":0,"isolation":"clean"},
    {"name":"codex","status":"ok","duration_s":0,"findings":0,"changed_verdict":false}],
  "triage":{"real_bug":0,"should_fix":0,"by_design":0,"noise":0,"misread":0,"deduped":0},
- "verdict":"<VERDICT>","handoff_rc":0,
- "tools":{"gstack":0,"codex":0,"gh":0}}
+ "verdict":"<VERDICT>",
+ "tools":{"codex":0,"gh":0}}
 ```
 
 - **Set `architecture` from Step 4.8.** `tier` is Pass U's tier (`unknown` when it failed). `gate` is `auto` for a low tier, `shown` for a medium tier, `approved` when the user said go at a high tier or passed `--understood`, `carried` when the user approved the last review and the delta adds no new parts, `rejected` when the user objected to the design, `pending` when the run stopped for approval, and `failed` when Pass U failed. `parts` is Pass U's PARTS count; `diagram` is `before,after` when the brief showed both, or `none`; `ui_images` is `UI_IMAGES` from `fr-ui-images.sh` (0 when it did not run). When the gate is `pending` or `rejected`, the implementation passes never launched — omit them. Set `verdict` to `ARCH-PENDING` when it is `pending`; a rejected design keeps the normal verdict word (`DO-NOT-COMMIT` / `REQUEST-CHANGES`).
-- **Set `lattice_context` from Step 4.4, and `army_requested` from `ARMY_REQUESTED`.** Omit the `lattice` pass when `lattice_context` is false, and the `review` pass when `army_requested` is false or outside pr-remote — a pass that never launched is not a pass that failed. A later re-review reads these two keys to decide which lenses the run should have had.
+- **Set `lattice_context` from Step 4.4.** Omit the `lattice` pass when `lattice_context` is false — a pass that never launched is not a pass that failed. A later re-review reads this key to decide which lenses the run should have had.
 - **`comments`** is `COMMENT_BLOCKS` and `COMMENT_LINES` from Step 4.4.
 - **`triage.should_fix`** counts bucket 5.
 - Set `codex_requested` from the final `CODEX_REQUESTED` in `state.env` (after Step 4 and Step 6 may have forced it), and `codex_reason` from `CODEX_REASON`. It is what tells cross-run analysis apart: a `codex` pass absent because it was never asked for versus one dropped because it failed.
@@ -56,6 +56,6 @@ Then:
 . "$RUN_DIR/state.env"; FR_STATUS="$STATUS" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-log.sh" "$RUN_DIR"
 ```
 
-The script validates the JSON, appends it as one line to `$LOG_DIR/runs.jsonl`, prunes old run directories to `FR_RUN_RETENTION`, and pings the gstack timeline. Validation **gates** the append rather than following it: a malformed line in `runs.jsonl` breaks every future analysis of it. On `RUN_JSON: invalid`, `$RUN_DIR/run.json` is kept — tell the user the index entry was skipped, and why.
+The script validates the JSON, appends it as one line to `$LOG_DIR/runs.jsonl`, prunes old run directories to `FR_RUN_RETENTION`. Validation **gates** the append rather than following it: a malformed line in `runs.jsonl` breaks every future analysis of it. On `RUN_JSON: invalid`, `$RUN_DIR/run.json` is kept — tell the user the index entry was skipped, and why.
 
 Fill the zeroed fields from the actual run — per-pass wall time, per-pass finding counts, and the triage bucket counts. Those are the point of the log, not decoration.

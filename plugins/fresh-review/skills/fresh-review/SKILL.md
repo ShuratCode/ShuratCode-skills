@@ -16,15 +16,12 @@ description: |
   scenario. A cross-model Codex pass runs on request ("with codex", "cross-model review") and is a
   must on high-risk changes. Triages findings against the producer-context and logs the run.
 
-  Does NOT run gstack's `/review` army by default. On your own branch `/ship` runs it at Step 9. On
-  someone else's PR it runs only with `--army` ("with the review army", "full army").
-
   Use when the user asks to "fresh review", "fresh-eyes review", "review my changes", "pre-commit
   review", "review before commit", "review with no bias", "independent review", "what did I miss",
   "check my work before I commit", "context-free review", "what does this change do", "explain
   this PR", "architecture review", or "review with fresh eyes", or names a PR by number or URL
-  ("review PR 42", "look at github.com/o/r/pull/42"). Proactively suggest before any /ship,
-  /land-and-deploy, or manual git commit when the diff exceeds ~50 lines or touches auth,
+  ("review PR 42", "look at github.com/o/r/pull/42"). Proactively suggest before any
+  git commit or push when the diff exceeds ~50 lines or touches auth,
   payments, migrations, or security-sensitive code.
 
   Has a **stack** mode for a stack of PRs: it reviews nothing itself, plans which PRs are reviewed
@@ -80,7 +77,6 @@ Resolve the mode once, from the invocation, and pass it to `fr-preflight.sh`. Do
 - A **number or pull URL** anywhere in the request means `--pr <that>`.
 - **Re-review words** with a PR ref — "re-review", "review again", "review the fixes", "only what changed since the last review" — add `--delta`. With no PR ref there is nothing to re-review against: say that re-review works for PRs and stack units only, and run the normal review.
 - Everything else is the default. `--mode pr` is still accepted and runs the default flow.
-- **`--army`** when the request asks for gstack's review army ("with the review army", "full army", "run /review too"). It only matters in pr-remote.
 - **`--understood`** when the user says not to stop for approval ("I know this change", "don't wait for me", "no need to approve"). A high-risk change then shows its brief and goes on to the code review. `--arch-approved` is the old name and still works.
 
 ### The risk tier
@@ -118,8 +114,6 @@ The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-pac
 | Verdict vocabulary | `COMMIT` / `COMMIT-WITH-FIXES` / `DO-NOT-COMMIT` | `APPROVE` / `APPROVE-WITH-COMMENTS` / `REQUEST-CHANGES` |
 | Triage bucket 2 ("by design") | may cite this session's decisions | **may not** — you have no intent knowledge |
 | After the report | offer to fix the findings | the findings are asks for the author |
-| Handoff to `/ship` (Step 8.6) | runs | **skipped** — you are not shipping this |
-| gstack `/review` army (Pass R) | not run — `/ship` Step 9 owns it | **only with `--army`** |
 
 ### Stack mode and re-review
 
@@ -140,13 +134,9 @@ FR_HANDOFF_CMD="/fresh-review:review"    # stack mode: the command each handoff 
 
 - Review scope is resolved by `fr-preflight.sh`: `branch` (merge-base..worktree) when an `origin/<base>` exists, `working` otherwise, or `pr` (merge-base..PR head) when a PR ref was given.
 - **Lattice (Pass A) runs only when the feature has a lattice design or context doc** (Step 4.4).
-- Pass B (security) is a plain audit prompt, not a nested skill. gstack removed `/cso` in v1.104.0.0 after a plain "audit this code for security problems" request found more real advisories than it did. `RISK: high` widens Pass B from the changed lines to the trust boundaries they reach.
+- Pass B (security) is a plain audit prompt, not a nested skill. A plain "audit this code for security problems" request found more real advisories than a nested security skill did. `RISK: high` widens Pass B from the changed lines to the trust boundaries they reach.
 - **Re-review records** live in `$LOG_DIR/reviews/`, next to `runs.jsonl`, and are never pruned.
 - **PR context** (Step 4.7) is gathered whenever a PR exists, for triage, the brief's screenshots, and Pass W only — never for the isolated passes. It needs `gh`; with no PR or no `gh` it skips itself.
-
-## gstack's `/review` is not a default pass
-
-On your own branch `/ship` runs `/review` at its Step 9, so this skill never runs it there. On someone else's PR it runs only with `--army` (Pass R): it costs a median 15 minutes and about 30% of a run's tokens. The plugin's `references/ship-dispatch-gate.md` trims what ship would repeat after this skill.
 
 ## Output contract
 
@@ -170,7 +160,7 @@ The same principle governs the shell work: every mechanical step is a script in 
 
 ## Workflow
 
-Steps run in order. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** and **8.6** are skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass R in pr-remote with `--army`, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
+Steps run in order. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** is skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
 
 Every script takes `$RUN_DIR` and reads the rest of its inputs from `$RUN_DIR/state.env`, which `fr-preflight.sh` creates and later scripts append to. You never have to thread variables between Bash calls by hand — and because state lives on disk, a run interrupted mid-way can still be restored on the next turn.
 
@@ -216,7 +206,6 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --pr 42            # pr-rem
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --codex            # your branch + Codex (Pass C)
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --pr 42 --codex    # pr-remote + Codex
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --understood       # a high tier does not stop for approval
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --pr 42 --army     # pr-remote + the gstack review army (Pass R)
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --stack "42"       # stack mode: find the stack around PR 42
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --stack "41,42,43" # stack mode: exactly these PRs
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --pr 43 --since-pr 42  # one review of PRs 42..43 (a stack unit)
@@ -226,7 +215,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-preflight.sh" --pr 42 --delta     # re-re
 <!-- FR:BOOTSTRAP:START -->
 Run this with the plugin root from Step 0 set in the same shell — prefix the command with `CLAUDE_PLUGIN_ROOT="<the path Step 0 resolved>"`, since this fresh shell does not carry it.
 <!-- FR:BOOTSTRAP:END -->
-This probes the repo, resolves the review scope, creates the run directory, and writes `state.env` — including the plugin root itself, so no later step has to resolve it again. Export `RUN_DIR` from its output — every later script takes it as `$1`. Pass the flags from the Modes table verbatim, add `--codex` only when the invocation asked for it, `--understood` only when the user said not to stop for approval, and `--army` only when they asked for the review army; the script rejects an unknown flag or mode with a non-zero exit rather than falling back to a default, because a silently-defaulted `--pr` would review the local branch under someone else's PR number.
+This probes the repo, resolves the review scope, creates the run directory, and writes `state.env` — including the plugin root itself, so no later step has to resolve it again. Export `RUN_DIR` from its output — every later script takes it as `$1`. Pass the flags from the Modes table verbatim, add `--codex` only when the invocation asked for it, and `--understood` only when the user said not to stop for approval; the script rejects an unknown flag or mode with a non-zero exit rather than falling back to a default, because a silently-defaulted `--pr` would review the local branch under someone else's PR number.
 
 **In stack mode, read `$FR_REFS/stack.md` now and follow its Step S.** It replaces every other step (a stack of one PR comes back here as a `--pr` run).
 
@@ -240,15 +229,12 @@ Neither of the last two can fire under `--pr`: both describe the local tree, whi
 
 Tool-availability accounting — state each of these up front, never silently:
 
-- `HAS_GSTACK: 0` → gstack's `/review` is not installed. Only Pass R needs it, so this matters only with `--army` (see Pass R).
 - `CODEX_REQUESTED: 0` → the run did not ask for Codex. Step 4 or Step 4.8 may still turn it on. If it stays `0`, Pass C is absent by choice, not by failure. Do not mention missing cross-model coverage as a gap. Only note, once, that `--codex` is available.
 - `CODEX_REQUESTED: 1` with `HAS_CODEX: 0` → Codex was asked for but `codex` is not on PATH, so Pass C **cannot** run. Say so plainly, run the Claude critics, label the verdict reduced-lens, and do not substitute a Claude pass for it. Fix is `codex login` (or installing the CLI) and re-run.
 - `HAS_GH: 0` → pr-remote is impossible, and the brief has no PR screenshots. Only matters when a PR ref was given; Step 1.5 stops on it.
 - `DELTA_REQUESTED: 1` → the user asked for a re-review. Step 1.6 decides whether a delta is possible. `--delta` without `--pr` is rejected with exit 2.
 - `PLUGIN_STALE: yes` means a newer version (`PLUGIN_INSTALLED`) is installed than the one this session loaded. Say once: `⚠ this session runs fresh-review <PLUGIN_VERSION>; <PLUGIN_INSTALLED> is installed. Start a new session to use it.` Then go on.
 - `ARCH_APPROVED: 1` → `--understood`: a high tier shows its brief and does not stop.
-- `ARMY_REQUESTED: 1` → Pass R runs in pr-remote when `HAS_GSTACK: 1`. On your own branch it does nothing: `/ship` runs the army.
-- `CODEX_CFG: unknown` → `gstack-config` was not found. Report unknown, never guess `enabled`. This setting gates *gstack's* internal Codex, not ours.
 
 Two other outputs matter later:
 
@@ -462,17 +448,16 @@ Rules:
 
 - **No code block around the brief.** It is normal chat text. The only code blocks it may hold are ` ```mermaid ` fallbacks.
 - **Print Pass U's REASON and SUMMARY verbatim.** Do not rewrite, "improve", or merge them with what you know. You hold the producer context; Pass U does not, and that is the point.
-- **Render the diagrams in Excalidraw, do not print their source.** Write the BEFORE source (without the fence) to `$RUN_DIR/ui/before.mmd` and the AFTER source to `$RUN_DIR/ui/after.mmd`, then:
+- **Render the diagrams, do not print their source.** Write the BEFORE source (without the fence) to `$RUN_DIR/ui/before.mmd` and the AFTER source to `$RUN_DIR/ui/after.mmd`, then:
 
   ```bash
   mkdir -p "$RUN_DIR/ui"
   . "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-diagrams.sh" "$RUN_DIR"
   ```
 
-  The script uses gstack's offline `/diagram` bundle to turn each diagram into an `.excalidraw` scene. When the scene is editable box by box, the PNG is drawn from it (`DIAGRAM_<x>: excalidraw`). Bounded-context subgraphs do not import box by box — the scene holds one image — so those PNGs come from `mmdc`, the Mermaid CLI (`DIAGRAM_<x>: mermaid`). It never rasterizes Mermaid's SVG directly: that path draws black boxes with no labels. It prints `DIAGRAM_before` and `DIAGRAM_after`: `excalidraw`, `mermaid`, `failed`, or `none`.
+  The script renders each diagram to a PNG with `mmdc`, the Mermaid CLI. It prints `DIAGRAM_before` and `DIAGRAM_after`: `mermaid`, `failed`, or `none`.
 
   - **Show each PNG** with `SendUserFile` and `display: "render"`, the BEFORE PNG under **Before** and the AFTER PNG under **After**. Never open a PNG in Preview or with `open`. When the user asked to see the diagrams in the terminal, run `imgcat "<PNG path>"` instead. Where `SendUserFile` does not exist, print the PNG paths and say once that the user can view them with `imgcat`.
-  - **Link the Excalidraw file** (`EXCALIDRAW_<x>`) under each heading, so the user can open it at excalidraw.com. When `EDITABLE_<x>: no`, add `(opens as one image)`.
   - **`failed`** → print that diagram's ` ```mermaid ` fence instead — one or the other, never both.
   - Do not hand-fix invalid Mermaid; a diagram you drew carries your knowledge of the intent.
 - **UI screenshots come from the PR, never from running the app.** When `FRONTEND_HITS` is above 0 and `PR_CONTEXT: present`, run:
@@ -514,7 +499,7 @@ When the user replies, handle it by what it is:
 
 - **Go** ("go", "yes", "ok", "approved", "looks right", "continue") → record `ARCH_GATE='approved'` and go to Step 5 in the same turn. Here a plain yes is enough: this is an approval, not a quiz.
 - **A question about the change** → answer it in a few sentences, in domain words. Use Pass U's report (`raw/architecture.md`) and, when you need to, open the one source file from `SOURCE_ROOT` that settles it — never the whole patch. Then repeat the go line.
-- **An objection to the design** ("this should live in Billing", "I don't want a second store") → record `ARCH_GATE='rejected'`, and do not run the code review: reviewing code the architect wants rebuilt wastes the run. Restate the objection in one or two sentences and confirm you got it right. The verdict is `DO-NOT-COMMIT` on your own branch and `REQUEST-CHANGES` in pr-remote, with the objection as its one blocker. Then run Steps 9 and 10 (no Step 8.6 handoff, no review record). On your own branch, offer to rework the design with the user's objection as the brief.
+- **An objection to the design** ("this should live in Billing", "I don't want a second store") → record `ARCH_GATE='rejected'`, and do not run the code review: reviewing code the architect wants rebuilt wastes the run. Restate the objection in one or two sentences and confirm you got it right. The verdict is `DO-NOT-COMMIT` on your own branch and `REQUEST-CHANGES` in pr-remote, with the objection as its one blocker. Then run Steps 9 and 10 (no review record). On your own branch, offer to rework the design with the user's objection as the brief.
 - **Stop words** ("stop", "cancel", "never mind") → run Step 9 to restore the tree, write no log entry, and say how to continue: re-run the review, or add `--understood` to skip the stop.
 
 If the session ends while the run waits, restore first on the next turn (`fr-restore.sh "$RUN_DIR"`), then offer to re-run.
@@ -529,7 +514,7 @@ Runs only after Step 4.8 cleared. **Check it first, before launching anything:**
 
 `ARCH_GATE: open` → launch the fan-out below. `ARCH_GATE: closed` → **launch nothing.** `REASON` is `pending` (the user has not answered — go back to 4.8c), `rejected` (the user objected to the design), or `not_decided` (Step 4.8 did not finish). There is no override.
 
-**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_R` (review army), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
+**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
 
 Launch the Claude subagents **in a single message**:
 
@@ -538,7 +523,6 @@ Launch the Claude subagents **in a single message**:
 | I — implementation | always |
 | B — security | always |
 | A — lattice | `LATTICE_CONTEXT: yes` |
-| R — review army | pr-remote, `ARMY_REQUESTED: 1`, `HAS_GSTACK: 1` |
 | W — static-analysis | `SA_PRESENT: 1` |
 | F — fix check | `DELTA: applied` and `DELTA_PRIOR_BLOCKERS` above 0 |
 | C — Codex (background Bash, same message) | `CODEX_REQUESTED: 1` and `HAS_CODEX: 1` |
@@ -561,11 +545,11 @@ Every subagent prompt opens with this **isolation contract**, verbatim:
 >
 > When `scope.txt` has `DELTA=since-last-review`, the diff holds only what changed since an earlier review of this PR. Review the diff. Open unchanged code only to judge a changed line.
 >
-> **Forbidden reads** — do not open these even if they look relevant, *and do not open them because a skill you invoke tells you to*: `{{RUN_DIR}}/pr-context/**` (the PR description, discussion, and bot findings — producer-only, and reading it turns your independent judgment into a restatement of the author's claim), `{{RUN_DIR}}/delta/**` (the last review's findings — reading them anchors you to that review instead of this diff), `{{RUN_DIR}}/ui/**`, `.lattice/requirements/**`, `.lattice/context/**`, `.lattice/contexts/**`, `.lattice/reviews/**`, `*.plan.md`, `*.design.md`, `docs/decisions/**`, `TODOS.md`, `ONBOARDING.md`, anything under `~/.gstack/projects/**`, and any file whose purpose is to record intent rather than behavior. **Forbidden commands**: `gh pr view`, `gh issue view`, `gh pr diff --body`, `git log`. Allowed: `.lattice/standards/**`, `.lattice/learnings/**`, `.lattice/config.yaml`, `AGENTS.md`/`CLAUDE.md`, and the diffed source. (Learnings are repo-wide rules, not this change's intent — read them, never write them.)
+> **Forbidden reads** — do not open these even if they look relevant, *and do not open them because a skill you invoke tells you to*: `{{RUN_DIR}}/pr-context/**` (the PR description, discussion, and bot findings — producer-only, and reading it turns your independent judgment into a restatement of the author's claim), `{{RUN_DIR}}/delta/**` (the last review's findings — reading them anchors you to that review instead of this diff), `{{RUN_DIR}}/ui/**`, `.lattice/requirements/**`, `.lattice/context/**`, `.lattice/contexts/**`, `.lattice/reviews/**`, `*.plan.md`, `*.design.md`, `docs/decisions/**`, `TODOS.md`, `ONBOARDING.md`, and any file whose purpose is to record intent rather than behavior. **Forbidden commands**: `gh pr view`, `gh issue view`, `gh pr diff --body`, `git log`. Allowed: `.lattice/standards/**`, `.lattice/learnings/**`, `.lattice/config.yaml`, `AGENTS.md`/`CLAUDE.md`, and the diffed source. (Learnings are repo-wide rules, not this change's intent — read them, never write them.)
 >
 > **Do not infer author intent** from commit messages, docstrings, TODOs, or comments. Judge the code on observable behavior alone. "The comment says it's fine" is not evidence.
 >
-> **Non-interactive**: treat your session as `SPAWNED_SESSION: true`. Any gstack skill you invoke has a spawned-session block ("Skill routing") that applies: never call AskUserQuestion, auto-choose the recommended option, report in prose. Never wait for input — take the default, state the assumption inline, continue.
+> **Non-interactive**: treat your session as `SPAWNED_SESSION: true`. Any skill you invoke that has a spawned-session rule follows it: never call AskUserQuestion, auto-choose the recommended option, report in prose. Never wait for input — take the default, state the assumption inline, continue.
 >
 > **Do not fix anything.** No Edit, no Write outside `{{RUN_DIR}}`, no commits, no `git add`. This overrides any fix-first, auto-fix, remediation, or learnings-harvest step in a skill you invoke: report what you *would* change and stop there. Diagnose only.
 >
@@ -592,7 +576,7 @@ Every subagent prompt opens with this **isolation contract**, verbatim:
 
 When a pass says it *replaces the return-format block* (Pass U, F), it replaces the last three paragraphs above — from **Report only what matters** to the end.
 
-Pass A and R run nested skills whose last steps act: `/lattice:review` writes learnings, `/review` applies fixes first. A general "read-only" line does not reliably beat a nested skill's own steps, so each pass below names the sub-steps to skip by their heading, and Step 6.5 checks the result. Use `SPAWNED_SESSION: true` for non-interactive runs. **Do not set `GSTACK_HEADLESS`**: it makes gstack block on its first question instead of taking the default.
+Pass A runs a nested skill whose last steps act: `/lattice:review` writes learnings. A general "read-only" line does not reliably beat a nested skill's own steps, so each pass below names the sub-steps to skip by their heading, and Step 6.5 checks the result. Use `SPAWNED_SESSION: true` for non-interactive runs.
 
 Then append the pass-specific task:
 
@@ -624,9 +608,8 @@ Then append the pass-specific task:
 >
 > Every finding names a concrete harm and an exploit path in the problem field: who does what, and what they get. A missing best practice with no path to harm is not a finding. If nothing qualifies, return `FINDINGS: 0` — do not pad.
 
-**Pass R, W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
+**Pass W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
 
-- Pass R (review army, pr-remote with `--army`) → `$FR_REFS/pass-r-army.md`. With `--army` and `HAS_GSTACK: 0` it cannot run: name it in the Step 8 reduced-coverage line.
 - Pass W (static analysis, `SA_PRESENT: 1`) → `$FR_REFS/pass-w-static-analysis.md`
 - Pass F (fix check, re-review) → in `$FR_REFS/delta.md`, already read at Step 1.6
 
@@ -755,7 +738,7 @@ Rules:
 - For a stack unit the **Scope** bullet names every PR in it and the unit: `PRs #42–#43 at <short sha>, stack unit 1 of 3`. **The last line of the whole chat output is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42, #43 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stopped at a high-tier approval, the verdict there is `ARCH-PENDING`.
 - In pr-remote mode the **Scope** bullet names `PR_HEAD`. Add `⚠ The PR was updated during this review.` on `HEAD_DRIFT: yes`, and `⚠ The PR is MERGED` (or `CLOSED`) when it is not open.
 - **The Re-review bullet prints only when `DELTA: applied`.** Its `<open>` count is the number of `fix-check` lines still in Blockers after triage; a released one counts as fixed.
-- **The ⚠ Reduced coverage bullet prints only when the run lost a lens** — a pass that should have run failed, a requested or required Codex could not run, `--army` was asked for and Pass R could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run, say it plainly: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
+- **The ⚠ Reduced coverage bullet prints only when the run lost a lens** — a pass that should have run failed, a requested or required Codex could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run, say it plainly: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
 - A section with zero findings is omitted. Blockers is never omitted: with none, the verdict sentence says `No blockers.`
 
 **When the run stopped at a high tier** (the user has not answered and the session ended): say `**Waiting for your go.** The code was not reviewed. Re-run the review, or add --understood to skip the stop.`
@@ -765,27 +748,6 @@ Rules:
 ### Step 8.5: Codex addendum (only when Codex landed late)
 
 Only when Codex was launched with `CODEX_REASON: asked` and finished after Step 8 printed. Follow Step 8.5 in `$FR_REFS/codex.md`.
-
-### Step 8.6: Hand the run to `/ship`
-
-**Skip this step when the code was not reviewed** (`ARCH_GATE` is `pending` or `rejected`): say `SHIP_GATE: n/a — implementation not reviewed`.
-
-**Skip this step entirely in pr-remote mode.** Say `SHIP_GATE: n/a — reviewed PR #<n>, not this branch`.
-
-**Run before Step 9** — it needs the checkpoint SHA, which the reset destroys.
-
-Build the pass list from the passes that actually ran and returned `STATUS: ok`. Start from `implementation,security`, add `lattice` only when Pass A ran (dropping any that failed), and append `,codex` **only** when Codex was requested *and* returned `STATUS: ok`. Then:
-
-```bash
-. "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-handoff.sh" \
-  "$RUN_DIR" "$STATUS" "$VERDICT" "$FR_PASSES" "$RUN_DIR/findings.json"
-```
-
-- `STATUS` is `clean` only when bucket 1 is empty; otherwise `issues_found`.
-- The fourth argument is the comma list of **critic** passes that returned `STATUS: ok`. Never include `codex` when it did not run, and never include `architecture`, `static-analysis`, or `fix-check`. The ship-side gate cuts ship's `testing`/`maintainability` specialists only if `lattice` is listed, and ship's Codex passes only if `codex` is — listing a pass that did not run silently removes coverage from the final gate.
-- `findings.json` is a JSON array you write first: **only buckets 2, 3, and 4**, each as `action: "skipped"`. **Never log a bucket 1 finding** — ship re-reviews it, which is the regression check on your fix. `fingerprint` is exactly `path:line:category`.
-
-**When the handoff fails** — `SHIP_GATE: will_not_fire` — say so in chat: ship will re-dispatch its full Step 9 army and re-ask about findings you already triaged. Continue either way.
 
 ### Step 9: Restore working state
 
@@ -811,13 +773,13 @@ This must run even on abort or error. If the user interrupts mid-review, restori
 
 **In pr-remote, record the review first:** follow "At Step 10: record the review" in `$FR_REFS/pr-remote.md`.
 
-Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, summary, parts, links to the diagram PNGs and Excalidraw files, the UI images line); the user's answer at a high tier; then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
+Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, summary, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
 
 ## Failure modes and recovery
 
 - **Checkpoint commit fails** (`CHECKPOINT: failed`) → no-checkpoint mode (Step 3), document it, and **still run `fr-restore.sh`**.
 - **Unmerged index** (`STOP_REASON: unmerged_index`) → stop at preflight. Resolve the conflict, then re-run.
-- **A pass returns nothing / errors** → log it as skipped, drop it from the `passes` list in Step 8.6, and continue. The verdict names the absent lens.
+- **A pass returns nothing / errors** → log it as skipped, drop it from the `passes` list in the run log, and continue. The verdict names the absent lens.
 - **A pass ignores the compact return contract** and dumps prose → do not re-read it; extract findings from its `raw/` file with a compactor subagent.
 - **Codex times out / fails** → verdict ships Claude-only, the `codex` pass kept with `"status":"failed"`. Never substitute a Claude pass for it.
 - **Required Codex cannot run** (`RISK: high` or tier `high`, and `HAS_CODEX: 0` or Codex failed) → a named gap: print the reduced-coverage line (Step 8).
@@ -825,12 +787,11 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **User aborts midway** → `fr-restore.sh "$RUN_DIR"` first, then report what was collected.
 - **Forbidden read detected** → Step 6 handles it. A Pass U leak: re-spawn it, or label the brief `[intent-contaminated]`.
 - **`runs.jsonl` fails to validate** → the line is dropped, `$RUN_DIR/run.json` is kept, tell the user.
-- **Handoff fails** (`SHIP_GATE: will_not_fire`) → continue, and say ship will re-dispatch its full army.
 - **Pass U fails** → do not block. Print `⚠ Risk tier unknown`, go to Step 5, name it in the reduced-coverage line, log `architecture.gate: failed`.
 - **Pass U puts code names in the diagrams or the summary** (a class, a function, a file, a table) → re-spawn it once with the "domain words only" rule repeated. On a second failure, show what it returned and note it.
 - **Pass U sets `low` but its PARTS list added or removed parts** → treat the tier as `medium` and show the brief. The tier rule says the worst item decides.
 - **A diagram does not render** (`DIAGRAM_<x>: failed`, most often invalid Mermaid) → print its fence as 4.8b says. Do not hand-fix it.
-- **Excalidraw cannot render** (no gstack bundle, no `bun`, no browser) → `fr-diagrams.sh` falls back to `mmdc` on its own. Say once that the diagrams are Mermaid PNGs.
+- **`mmdc` is not on PATH** → every diagram is `failed`. Print the Mermaid fences and say once that `mmdc` is missing.
 - **PR images fail to download** (`UI_IMAGES: 0` with `UI_FETCH_FAILED` above 0) → print `The UI changes; the PR's screenshots could not be downloaded — open the PR to see them.` and go on.
 - **`fr-comments.sh` lists a line that is not a comment** → drop it from the list and note it in `report.md`.
 
@@ -842,13 +803,12 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **Auto-apply fixes.** The calling session applies fixes after triage, on the user's yes. This skill only diagnoses.
 - **Replace a full security audit.** Pass B covers the changed surface only.
 - **Replace QA or run the CI gates.** A `COMMIT` verdict says the code reads correctly, not that it passes.
-- **Stop `/ship` from reviewing again.** Ship's pre-landing review reviews the *final* diff. `references/ship-dispatch-gate.md` trims the parts that are genuinely duplicated.
 - **Post anything to GitHub.** No `gh pr comment`, `gh pr review`, or `gh pr edit`, in any mode. Reading the PR (Step 4.7) and downloading its screenshots (Step 4.8b) is read-only.
 - **Feed PR context to the isolated passes.** `pr-context/` reaches only triage, the brief's screenshots, and Pass W.
 - **Re-review your own branch as a delta.** `--delta` works for pr-remote and stack units only.
 - **Modify the PR under review.** pr-remote mode is read-only on someone else's branch.
 - **Review a PR from another repo.** `foreign_repo` stops it. Clone that repo and run there.
-- **Run gstack's `/review` by default**, or **lattice on a change with no lattice context.**
+- **Run lattice on a change with no lattice context.**
 - **Remove comments itself.** It counts them; the calling session drops them.
 
 ## Examples
