@@ -38,7 +38,7 @@ The handoff pointed at `~/.claude/projects/-Users-shaked-eyal-activate/`. That f
 
 Phase 1 (SHAPE) is optional and rare, so the skill starts it only when Shaked asks. Phase 9 (post-ship: `/monitor-pr`, `/canary`) is out of scope: the ship child turns on Auto-fix, and the app wakes it.
 
-Triage picks a track from the Asana ticket on every run: `small` (one child runs implement → tests → review → draft PR), `medium` (build → review → qa → ship) or `large` (all stages). Shaked can override it with one word. QA is skipped when there is no UI or API surface. `orc-state.sh` stamps `started` and `done` on each stage, and `orc-state.sh metrics <ticket>` prints the time per stage.
+Triage picks a track from the Asana ticket on every run: `small` (the parent runs implement → tests → review → draft PR itself, with no child), `medium` (build → review → qa → ship) or `large` (all stages). Shaked can override it with one word. QA is skipped when there is no UI or API surface. `orc-state.sh` stamps `started` and `done` on each stage, and `orc-state.sh metrics <ticket>` prints the time per stage.
 
 ## Why triage stays in the parent
 
