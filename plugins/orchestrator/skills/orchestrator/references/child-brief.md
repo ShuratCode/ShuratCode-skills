@@ -42,7 +42,7 @@ A list field takes one item per line under it, each starting with "- ". Never sh
 
 | Stage | Stage line | Done |
 |---|---|---|
-| small | Implement `<ticket>`, run the tests and lint, run `/fresh-review:review` and fix every blocker, then push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | Tests and lint pass, the review has 0 blockers, the draft PR is open, and Auto-fix is on. Never merge. |
+| small (run by the orchestrator itself, Step 4a) | Implement `<ticket>`, run the tests and lint, run `/fresh-review:review` and fix every blocker, then ask Shaked `Push, open the draft PR and turn on Auto-fix?`; only on his yes push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | Tests and lint pass, the review has 0 blockers, the draft PR is open, and Auto-fix is on. Never merge. |
 | spec | `/lattice:requirement-forge <ticket>` | Shaked approved the spec, and it is committed under `.lattice/requirements/`. |
 | design | `/lattice:design-blueprint <ticket>`, then list the failure modes and the test matrix in the context doc | Shaked approved the design, the context doc says `status: approved`, and it is committed. |
 | build (large) | `/lattice:code-forge <ticket> <scope>` | The code is committed, and the tests and lint ran and passed. |
@@ -63,5 +63,5 @@ A list field takes one item per line under it, each starting with "- ". Never sh
 | `name` | `<ticket lower>-<stage>`, for example `r-3182-build` |
 | `context` | `fresh` |
 | `model` | `sonnet`, unless Shaked named another model |
-| `use_worktree` | `true` for small, build, review fixes, and ship; the child works on `<branch>` |
+| `use_worktree` | `true` for build, review fixes, and ship; the child works on `<branch>` |
 | `background` | the ticket id, the track, and one line per finished stage with its commit |

@@ -41,7 +41,7 @@ A row whose rule starts with `optional` or `required when` is not checked as alw
 
 ## small
 
-The small track runs in one child: implement, test, `/fresh-review`, draft PR. Its report holds the build, review and ship fields together, and the parent checks all three rule sets.
+The small track runs in the orchestrator session, with no child: implement, test, `/fresh-review`, draft PR. Its report holds the build, review and ship fields together, and the orchestrator checks all three rule sets against its own work. A miss is fixed by the orchestrator itself; no nudge is sent.
 
 | Field | Rule |
 |---|---|

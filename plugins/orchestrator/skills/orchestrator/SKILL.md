@@ -3,7 +3,8 @@ name: orchestrator
 description: |
   Turn this session into the orchestrator that drives one ticket through the development
   pipeline — triage, spec (requirement-forge), design (design-blueprint), build (code-forge),
-  review (fresh-review), QA, harvest, ship — by starting one child session per stage. Each child
+  review (fresh-review), QA, harvest, ship — by starting one child session per stage; a small track
+  runs in this session instead. Each child
   must end with a STAGE REPORT that meets its stage's completion contract; the orchestrator checks
   it with a script, nudges the same child once with the missing items, and stops and asks Shaked
   on a second miss. Every status goes to Shaked as a stage table, a PR table, and a "Needs you"
@@ -20,11 +21,11 @@ description: |
 
 # orchestrator
 
-Drive one ticket through the pipeline. Start a child session for each stage, check what it returns, and keep Shaked informed. Do no stage work yourself.
+Drive one ticket through the pipeline. On a medium or large track, start a child session for each stage, check what it returns, and keep Shaked informed. A small track runs in this session, with no child (Step 4a).
 
 ## Your role
 
-- **You orchestrate. You do not produce.** No specs, designs, code, reviews, or docs from this session. Triage is the one exception: it is a routing decision.
+- **You orchestrate. You do not produce.** No specs, designs, code, reviews, or docs from this session. Two exceptions: triage, which is a routing decision, and the small track, which you run here.
 - **A turn note is not "done".** Only a `STAGE REPORT` with `status: done` that meets its contract is done.
 - **Never only relay.** On every child message: check it, then advance, nudge, or ask Shaked for the one thing you need.
 - **Every message to Shaked ends with the tables** (see Status). No exceptions, even when nothing changed.
@@ -49,7 +50,7 @@ No `ORC_ROOT` line means the install is broken: stop and say so. Otherwise write
 
 Do this once, before the first child starts. The SessionStart hook already checks AWS SSO, so do not check it here.
 
-1. Load the session tools with ToolSearch: `select:mcp__ccd_session__start_session,SendMessage,mcp__ccd_session_mgmt__list_sessions`.
+1. Load the session tools with ToolSearch: `select:mcp__ccd_session__start_session,SendMessage,mcp__ccd_session_mgmt__list_sessions,EnterWorktree`.
 2. Check the Asana MCP: one read call, for example the ticket in Step 2.
 3. Check GitHub: `gh auth status`.
 4. Find your own session id (`mcp__ccd_session_mgmt__list_sessions` or ListAgents). Every child brief names it.
@@ -70,7 +71,7 @@ Pick the track yourself, every time, from the Asana task (title, description, su
 
 | Track | When | Stages |
 |---|---|---|
-| `small` | the diff fits in one sentence, or docs or config only | small (one child: implement → tests → `/fresh-review` → draft PR) |
+| `small` | the diff fits in one sentence, or docs or config only | small (this session, no child: implement → tests → `/fresh-review` → draft PR) |
 | `medium` | a bug, a refactor, or a feature under about 300 lines with no new contract | build → review → qa → ship |
 | `large` | a new feature, a new lane, or any auth, infra, migration, or cross-service contract change | spec → design → build → review → qa → harvest → ship |
 
@@ -84,7 +85,7 @@ Create the state. It holds the stage table and the nudge count, so it survives a
 bash <root>/scripts/orc-state.sh init <ticket> <track>
 ```
 
-Tell Shaked the track and why, in two lines, with the tables. Then start the first stage (Step 4).
+Tell Shaked the track and why, in two lines, with the tables. Then start the first stage (Step 4), or for `small` run it here (Step 4a).
 
 ## Step 4: Start a stage
 
@@ -95,6 +96,18 @@ Tell Shaked the track and why, in two lines, with the tables. Then start the fir
 3. Record it: `bash <root>/scripts/orc-state.sh set <ticket> <stage> session=<local_ id> name=<name> status=running`.
 
 Start one stage at a time. A stage starts only after the one before it is `done` with `contract: met`, or `skipped`.
+
+## Step 4a: Run the small track here
+
+A small track starts no child. If Shaked wants a child anyway, re-init as `medium` with `--force`. Under research framing there is no small track: tell Shaked and stop.
+
+1. `bash <root>/scripts/orc-state.sh set <ticket> small session=<your own local_ id> name=this-session status=running`.
+2. Work on a new branch in this session's worktree; call `EnterWorktree` first when this session has none. Implement, run the tests and lint, run `/fresh-review:review`, fix every blocker, then run the tests and the review again until it has 0 blockers, then commit. The review's findings go to Shaked in the gate message below.
+3. Push and the draft PR are a gate: run `set <ticket> small status=blocked needs="push and draft PR go"`, show Shaked the verdict, the blocker count from fresh-review's report.md, the findings, and the tables, and ask `Push, open the draft PR and turn on Auto-fix?`. Only on his yes: `set <ticket> small status=running needs=`, push, `gh pr create --draft`, bind it with the `ccd_pr` tools, turn on Auto-fix. Never push again, merge or auto-merge without a new yes.
+4. Write the STAGE REPORT block from `references/child-brief.md` with `stage: small` and the small fields from `references/contracts.md`, to `<state dir>/<ticket>-small-1.md`, where `<state dir>` is the folder of `orc-state.sh path <ticket>`. Check it with `orc-check.sh` against this worktree. On `CONTRACT: unmet`, run `orc-state.sh nudge <ticket> small`. On `NUDGE: allowed`, fix the gap in the code and check again; never edit a review field without a new `/fresh-review:review` run. On `NUDGE: refused`, stop and show Shaked both MISSING lists.
+5. On `CONTRACT: met`, `set <ticket> small status=done contract=met` and send the status.
+
+If the work outgrows one sentence while you build, stop, tell Shaked, and offer to re-init as `medium` with `--force`.
 
 ## Step 5: On every child message
 

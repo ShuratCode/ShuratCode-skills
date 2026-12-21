@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.34.0 — 2026-12-21
+
+### `orchestrator` 0.2.0 → 0.3.0: small track runs in the orchestrator session
+
+A ticket triaged `small` started a child session, but small work belongs in the session Shaked opened.
+
+- **No child for small.** The orchestrator implements, tests, reviews and writes its own STAGE REPORT.
+  A miss uses the nudge budget, and a second miss stops and asks Shaked.
+- **Push stays a gate.** Push, the draft PR and Auto-fix wait for Shaked's words.
+
 ## 0.33.0 — 2026-12-20
 
 ### `orchestrator` 0.1.0 → 0.2.0: small, medium and large tracks
