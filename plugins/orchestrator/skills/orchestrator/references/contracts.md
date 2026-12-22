@@ -97,7 +97,7 @@ A `tests` result of `fail` or `not-run` is not done. The child sets `status: blo
 | `stack_unit` | optional: `yes` when the child reviews one unit of a fresh-review stack |
 | `stack_report` | required when `stack_unit: yes`: the exact `STACK REPORT — <stack id> · unit k/n · PRs … · <verdict> · blockers N` line |
 
-A high-risk architecture stop is `status: blocked`, `needs: architecture go`, and, for a stack unit, the verdict `ARCH-PENDING`. It is not a failure, and the parent never answers it.
+A high-risk architecture stop is `status: blocked`, `needs: architecture go`, and, for a stack unit, the verdict `ARCH-PENDING`. It is not a failure.
 
 When `blockers` is more than 0, `findings` must have at least that many lines.
 
@@ -126,8 +126,3 @@ When `blockers` is more than 0, `findings` must have at least that many lines.
 | `ci` | the CI state |
 | `draft` | `yes` |
 | `autofix` | `on` |
-
-## On a miss
-
-1. First miss: the parent sends the same child one `SendMessage` that names each missing or wrong field.
-2. Second miss: the parent stops the stage and reports both reports and the missing fields to Shaked. No third message.

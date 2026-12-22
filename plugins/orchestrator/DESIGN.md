@@ -91,7 +91,9 @@ This keeps the rule from the memory note `orchestrator-acts-on-every-session-not
 
 Shaked asked for every status in table form. With several stages and PRs in flight, prose hides what is done and what waits on him. The memory notes say the same: `orchestrator-reports-include-pr-table` and `orchestrator-status-on-every-session-message`.
 
-Every message the parent sends Shaked, on every note, event, or question, ends with:
+The parent sends a status when a stage's row changes (status, contract, or needs), when the PR table changes, when a nudge is refused, when a `waiting` note names a new `waiting_for`, and when Shaked asks. Any other note is recorded but sends nothing. Anthropic's Opus 5 prompting guide asks for updates only when something important happens or the direction changes, and a table on every unchanged note buried the ones that mattered. The parent still checks and records every note, so the rule `orchestrator-acts-on-every-session-note` holds.
+
+Every status ends with:
 
 1. **The stage table.** One row per stage of the ticket's track.
 
@@ -105,7 +107,7 @@ Every message the parent sends Shaked, on every note, event, or question, ends w
 2. **The PR table**, when the ticket has a PR: one row per PR, with what it is, review state, CI, and whether it can merge now. The parent reads it fresh with one `gh` call per message and never copies an older table.
 3. **A `Needs you:` line** with every action waiting on Shaked, or `nothing`.
 
-Above the tables there are at most two short lines of prose. A message is never only "nothing new".
+Above the tables there are at most two short lines of prose.
 
 ## Gates that never move
 

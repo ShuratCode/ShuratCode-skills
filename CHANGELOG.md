@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.35.0 — 2026-12-22
+
+### `orchestrator` 0.3.0 → 0.4.0: align with the Claude 5 prompting guides
+
+Checked against Anthropic's Opus 5 and Fable 5.2 prompting guides and the context-engineering post.
+
+- **Status on change, not on every note.** A status goes to Shaked when a stage's row changes, a nudge
+  is refused, or he asks. A repeat `waiting` note is recorded and sends nothing.
+- **Routine steps named in the child brief.** Reading code, tests, lint, builds, commits on the branch
+  and messages to the orchestrator need no approval. Push, PRs, merges and posts still wait for Shaked.
+- **A finishing-work block.** Children keep going on work that does not need Shaked and stop only for
+  a real blocker.
+- **Each rule stated once.** Repeated "never merge", "never answer for Shaked" and nudge lines are gone;
+  the gate list and Step 5 hold them.
+
 ## 0.34.0 — 2026-12-21
 
 ### `orchestrator` 0.2.0 → 0.3.0: small track runs in the orchestrator session

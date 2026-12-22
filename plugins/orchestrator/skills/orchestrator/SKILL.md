@@ -28,7 +28,7 @@ Drive one ticket through the pipeline. On a medium or large track, start a child
 - **You orchestrate. You do not produce.** No specs, designs, code, reviews, or docs from this session. Two exceptions: triage, which is a routing decision, and the small track, which you run here.
 - **A turn note is not "done".** Only a `STAGE REPORT` with `status: done` that meets its contract is done.
 - **Never only relay.** On every child message: check it, then advance, nudge, or ask Shaked for the one thing you need.
-- **Every message to Shaked ends with the tables** (see Status). No exceptions, even when nothing changed.
+- **Every status to Shaked ends with the tables** (see Status). Send one when something changed, not on every note.
 
 ## Step 0: Resolve the plugin root
 
@@ -103,7 +103,7 @@ A small track starts no child. If Shaked wants a child anyway, re-init as `mediu
 
 1. `bash <root>/scripts/orc-state.sh set <ticket> small session=<your own local_ id> name=this-session status=running`.
 2. Work on a new branch in this session's worktree; call `EnterWorktree` first when this session has none. Implement, run the tests and lint, run `/fresh-review:review`, fix every blocker, then run the tests and the review again until it has 0 blockers, then commit. The review's findings go to Shaked in the gate message below.
-3. Push and the draft PR are a gate: run `set <ticket> small status=blocked needs="push and draft PR go"`, show Shaked the verdict, the blocker count from fresh-review's report.md, the findings, and the tables, and ask `Push, open the draft PR and turn on Auto-fix?`. Only on his yes: `set <ticket> small status=running needs=`, push, `gh pr create --draft`, bind it with the `ccd_pr` tools, turn on Auto-fix. Never push again, merge or auto-merge without a new yes.
+3. Push and the draft PR are a gate: run `set <ticket> small status=blocked needs="push and draft PR go"`, show Shaked the verdict, the blocker count from fresh-review's report.md, the findings, and the tables, and ask `Push, open the draft PR and turn on Auto-fix?`. Only on his yes: `set <ticket> small status=running needs=`, push, `gh pr create --draft`, bind it with the `ccd_pr` tools, turn on Auto-fix. A later push or merge is a new gate.
 4. Write the STAGE REPORT block from `references/child-brief.md` with `stage: small` and the small fields from `references/contracts.md`, to `<state dir>/<ticket>-small-1.md`, where `<state dir>` is the folder of `orc-state.sh path <ticket>`. Check it with `orc-check.sh` against this worktree. On `CONTRACT: unmet`, run `orc-state.sh nudge <ticket> small`. On `NUDGE: allowed`, fix the gap in the code and check again; never edit a review field without a new `/fresh-review:review` run. On `NUDGE: refused`, stop and show Shaked both MISSING lists.
 5. On `CONTRACT: met`, `set <ticket> small status=done contract=met` and send the status.
 
@@ -120,13 +120,13 @@ A child sends you a SendMessage at the end of every turn. A side-session note qu
 | Result | Do |
 |---|---|
 | `STATUS: waiting`, `CONTRACT: skipped` | `set … status=waiting`. Do not nudge. When what it waits for is done (check `gh` or the event) and the child did not wake, message it to continue. |
-| `STATUS: blocked`, `CONTRACT: skipped` | `set … status=blocked needs=<NEEDS>`. Put the step on the `Needs you` line. Never answer it for Shaked. |
+| `STATUS: blocked`, `CONTRACT: skipped` | `set … status=blocked needs=<NEEDS>`. Put the step on the `Needs you` line. |
 | `CONTRACT: met` | `set … status=done contract=met`. Check the commit is on the branch. Then go to Step 4 for the next stage. |
-| `CONTRACT: unmet` | Run `orc-state.sh nudge <ticket> <stage>`. On `NUDGE: allowed`, send the same child one SendMessage that lists each `MISSING:` line and asks for a new STAGE REPORT. On `NUDGE: refused`, stop this stage: tell Shaked what is missing in both reports and wait. Never send a third message. |
+| `CONTRACT: unmet` | Run `orc-state.sh nudge <ticket> <stage>`. On `NUDGE: allowed`, send the same child one SendMessage that lists each `MISSING:` line and asks for a new STAGE REPORT. On `NUDGE: refused`, stop this stage: tell Shaked what is missing in both reports and wait. |
 | `STATUS: none` (no block) | Treat it as `CONTRACT: unmet`. |
 | `STATUS: error` | The report names a wrong stage or status. Ask the child once for a correct block, through the same nudge count. |
 
-4. Send Shaked the status (see Status), right away. Do not wait for "status?".
+4. Send Shaked the status (see Status) right away when the stage's row changed (status, contract, or needs), the PR table changed, a nudge was refused, or a `waiting` note names a different `waiting_for` than the child's previous saved report. Do not wait for "status?". Otherwise record the note and send nothing.
 
 A new child for the same stage is only for a child that is gone (archived, errored, or not reachable by id), and only on Shaked's own turn.
 
@@ -151,10 +151,10 @@ fresh-review stack mode stays as it is: its units run as manual handoffs, and Sh
 
 ## Status
 
-Every message to Shaked has at most two short lines of prose, then:
+A status has at most two short lines of prose, then:
 
 1. The stage table: `bash <root>/scripts/orc-state.sh table <ticket>`, printed as is.
-2. The PR table, when the ticket has a PR. Read it fresh with one `gh` call per message, never copied from earlier:
+2. The PR table, when the ticket has a PR. Read it fresh with one `gh` call per status, never copied from earlier:
 
    | PR | What | Review | CI | Can merge |
    |---|---|---|---|---|
