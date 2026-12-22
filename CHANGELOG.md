@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.36.1 — 2026-12-22
+
+### `orchestrator` 0.4.0 → 0.4.1: match `fresh-review` 0.24.0
+
+- **Stack mode runs its own reviews.** The orchestrator no longer says that you run stack units by hand
+  and paste their lines.
+- **The review verdict has no `**` marks.** The new report bolds the verdict, and the contract check
+  does not accept the marks.
+
 ## 0.36.0 — 2026-12-22
 
 ### `fresh-review` 0.23.0 → 0.24.0: every review says what the change does, and stack mode runs the reviews

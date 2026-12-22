@@ -151,13 +151,13 @@ A new child for the same stage is only for a child that is gone (archived, error
 These wait for Shaked's explicit words. Never batch them, skip them, or answer them for him:
 
 - spec approval and design approval;
-- a high-risk architecture stop in review ("say go" on a branch review, `ARCH-PENDING` in a stack unit);
+- a high-risk architecture stop in review ("say go" on a branch review, the one approval question of a stack review);
 - which review findings to fix;
 - each learning bullet in harvest;
 - push, open a PR, mark it ready, merge, auto-merge;
 - posting a review (only on "post it", with `/post-review`), and any post to Slack, Confluence, or a PR.
 
-fresh-review stack mode stays as it is: its units run as manual handoffs, and Shaked pastes each `STACK REPORT` line. You record a pasted line in the review row. You do not start stack units.
+fresh-review stack mode runs its own reviews. It starts one session per PR, asks once for all architecture approvals, checks that the PRs fit together, and sends one summary. When Shaked asks to review several PRs, run `/fresh-review:review` in stack mode and follow it: its sessions are not pipeline stages, so do not brief them or check them with `orc-check.sh`. Record each PR's verdict and blocker count from the summary in the review row.
 
 ## Interruptions
 
