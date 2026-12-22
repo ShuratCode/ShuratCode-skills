@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "upgrade-all",
-  "version": "0.7.0",
-  "description": "Run all routine local upgrades in one flow: Homebrew formulas and casks with cleanup, and Claude Code plugin updates.",
+  "version": "0.8.0",
+  "description": "Run all routine local upgrades in one flow: Homebrew, the Claude Code CLI and plugins, npm global packages, uv tools and App Store apps, then cache cleanup, with changelogs for what upgraded.",
   "author": {
     "name": "Shaked Eyal",
     "url": "https://github.com/ShuratCode"
@@ -14,6 +14,9 @@
     "upgrade",
     "maintenance",
     "homebrew",
-    "plugins"
+    "plugins",
+    "npm",
+    "uv",
+    "cache"
   ]
 }
