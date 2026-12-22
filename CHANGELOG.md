@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.37.0 — 2026-12-22
+
+### `upgrade-all` 0.7.0 → 0.8.0: more sources, cache cleanup and changelogs
+
+The run covered only Homebrew and the plugins. Claude Code did not update itself, because the
+desktop app sets `DISABLE_AUTOUPDATER`, and npm, uv and App Store apps went stale.
+
+- **Claude Code CLI.** `claude update` runs before the plugins. Old versions are deleted; the
+  current one, the one before it, and any newer one stay.
+- **npm, uv, App Store.** Minor and patch npm bumps install; major bumps are only reported.
+  `uv tool upgrade --all` runs. `mas upgrade` runs when `sudo -n` works, else each app is reported.
+- **Reported only.** macOS updates and casks that update themselves.
+- **Cache cleanup.** uv prune (a full clean every 30 days), npm, pip, bun, pnpm, pre-commit and
+  poetry caches.
+- **What is new.** Brew lines name each package and its versions. The changelogs of Claude Code
+  and each upgraded plugin, cut between the old and new versions, go to a `CHANGES:` file.
+
 ## 0.36.0 — 2026-12-22
 
 ### `fresh-review` 0.23.0 → 0.24.0: every review says what the change does, and stack mode runs the reviews

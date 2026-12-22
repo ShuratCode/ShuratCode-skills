@@ -1,12 +1,14 @@
 ---
 name: upgrade-all
 description: >
-  Run all routine local upgrades in one flow: Homebrew formulas and casks with cleanup,
-  and Claude Code plugin updates for every installed plugin (discovered from
-  `claude plugins list`, so the set is never stale). Also reports plugins that are available
-  in your marketplace but not installed yet. Use this whenever the user asks to "upgrade
-  all", "full upgrade run", "upgrade brew and plugins", "maintenance upgrade", or to
-  upgrade brew and the Claude Code plugins together.
+  Run all routine local upgrades in one flow: Homebrew formulas and casks with cleanup, the
+  Claude Code CLI, Claude Code plugin updates for every installed plugin (discovered from
+  `claude plugins list`, so the set is never stale), npm global packages (no major bumps),
+  uv tools and Mac App Store apps, then cache cleanup (uv, npm, pip, bun, pnpm, pre-commit,
+  poetry, old Claude Code versions). Reports macOS updates, self-updating casks and new
+  marketplace plugins without installing them, and collects changelogs for what upgraded.
+  Use this whenever the user asks to "upgrade all", "full upgrade run", "upgrade brew and
+  plugins", "maintenance upgrade", or to upgrade brew and the Claude Code plugins together.
 allowed-tools:
   - Bash
   - Read
@@ -23,20 +25,37 @@ instead of streaming every command's output (token savings).
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade-all.sh"
 ```
 
-The script runs, in order: Homebrew (update/upgrade/cask/cleanup/autoremove), then the `claude plugins` updates. The
-plugin step is a discovery loop: it enumerates every installed plugin from `claude plugins
-list --json` and updates each (`upgrade-all` self last), so no plugin is ever missed because a
-hardcoded list went stale. Plugins synced from claude.ai (`@synced`) cannot be updated here, so
-the script skips them. It then reports any plugin that is available in this plugin's own
-marketplace but not installed yet. It prints exactly one `=== UPGRADE-ALL SUMMARY ===` block
-and writes verbose per-step output to a log file.
+The script runs, in order:
+
+1. Homebrew: update, upgrade, cask upgrade, cleanup, autoremove. One `brew/<name>` line per
+   package with its versions. Casks that update themselves are reported, not upgraded.
+2. Claude Code CLI: `claude update`. Then it deletes old versions in
+   `~/.local/share/claude/versions`, and keeps the current one, the one before it, and any newer one.
+3. Claude Code plugins: a discovery loop over `claude plugins list --json` that updates each
+   plugin (`upgrade-all` self last), so no plugin is missed because a hardcoded list went
+   stale. Plugins synced from claude.ai (`@synced`) are skipped. Then it reports plugins in
+   this plugin's own marketplace that are not installed yet.
+4. npm global packages: installs minor and patch bumps (`npm` itself last). A major bump is
+   only reported, because it can break callers. For `0.x` a minor bump counts as major.
+5. uv tools: `uv tool upgrade --all`.
+6. Mac App Store: `mas upgrade` needs root, so it runs only when `sudo -n` works without a
+   password. Otherwise each outdated app is reported.
+7. macOS: `softwareupdate -l` is reported, never installed.
+8. Caches: `uv cache prune` (a full `uv cache clean` once every 30 days, tracked by a stamp in
+   `~/.cache/upgrade-all`), `npm cache verify`, `pip3 cache purge`, `bun pm cache rm`,
+   `pnpm store prune`, `pre-commit gc`, and `poetry cache clear` for each poetry cache. A
+   tool that is not installed is left out.
+
+It prints exactly one `=== UPGRADE-ALL SUMMARY ===` block and writes verbose per-step
+output to a log file. When something upgraded, it also writes changelog excerpts to a
+changes file and prints its path on a `CHANGES:` line.
 
 ## 2) Report the result
 
 Read only the SUMMARY block from the script's stdout. Each line is
-`component: STATUS — detail`, where STATUS is `UPGRADED`, `CURRENT`, `SKIPPED`, `FAILED`, or
-`AVAILABLE`. Relay it to the user as a concise summary covering brew and each
-Claude Code plugin the loop touched.
+`component: STATUS — detail`, where STATUS is `UPGRADED`, `CURRENT`, `SKIPPED`, `FAILED`,
+`AVAILABLE`, or `CLEANED`. Relay it to the user as a concise summary grouped by source: brew,
+Claude Code, plugins, npm, uv, App Store, macOS, caches.
 
 - An `UPGRADED` plugin line reads `old → new (id)`. Always relay both versions, for example
   "fresh-review 0.19.0 → 0.20.0". A `CURRENT` plugin line reads `version (id)`.
@@ -45,10 +64,17 @@ Claude Code plugin the loop touched.
 - A `marketplace: FAILED` line means the marketplace refresh failed, so the versions may be
   stale. Say so, so the user does not read "CURRENT" as "latest".
 
+- If there is a `CHANGES:` line, read that file and tell the user what is new for each
+  upgraded item, in a few short bullets per item. It holds the Claude Code changelog and each
+  upgraded plugin's changelog, cut between the old and new versions.
+- A `CLEANED` line says what a cache step removed. Group these in one short line.
+- `cache/uv: SKIPPED — cache in use` is expected while an MCP server started with `uvx` runs:
+  uv waits 30 seconds for its lock, then gives up. It is not a failure.
 - Do **not** re-run the individual upgrade commands — the script already did everything.
-- An `AVAILABLE` line is a plugin published in the marketplace but not installed yet; the
-  detail carries the `claude plugins install …` command. Surface these so the user can
-  decide to install; do **not** install them automatically.
+- An `AVAILABLE` line is something the run found but did not install: a new marketplace
+  plugin, an npm major bump, a self-updating cask, an App Store app that needs root, or a
+  macOS update. The detail carries the command to run. Surface these so the user can
+  decide; do **not** install them automatically.
 - If any line is `FAILED`, the script appends the tail of the log and a `LOG:` path.
   Mention the failure and, only if the user wants to dig in, read that log file with the
   Read tool.
