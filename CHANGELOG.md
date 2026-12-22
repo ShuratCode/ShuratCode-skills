@@ -7,11 +7,16 @@
 The run covered only Homebrew and the plugins. Claude Code did not update itself, because the
 desktop app sets `DISABLE_AUTOUPDATER`, and npm, uv and App Store apps went stale.
 
-- **Claude Code CLI.** `claude update` runs before the plugins. Old versions are deleted; the
-  current one, the one before it, and any newer one stay.
+- **Claude Code CLI.** `claude update` runs before the plugins. Old versions are deleted. The
+  current one, the one before it, the one before the update, newer ones and running ones stay.
 - **npm, uv, App Store.** Minor and patch npm bumps install; major bumps are only reported.
-  `uv tool upgrade --all` runs. `mas upgrade` runs when `sudo -n` works, else each app is reported.
-- **Reported only.** macOS updates and casks that update themselves.
+  Linked npm installs are left alone. `uv tool upgrade --all` runs. `mas upgrade` runs when
+  `sudo -n` works, else each app is reported.
+- **Cooldown.** npm (`--before`) and uv (`--exclude-newer`) install only releases older than
+  `UPGRADE_ALL_COOLDOWN_DAYS` (default 7).
+- **Errors are FAILED.** A failed `npm outdated`, `uv tool list`, `mas`, `softwareupdate` or brew
+  re-check gives a `FAILED` line, not `CURRENT`.
+- **Reported only.** macOS updates and casks marked `auto_updates` (`--greedy-auto-updates`).
 - **Cache cleanup.** uv prune (a full clean every 30 days), npm, pip, bun, pnpm, pre-commit and
   poetry caches.
 - **What is new.** Brew lines name each package and its versions. The changelogs of Claude Code

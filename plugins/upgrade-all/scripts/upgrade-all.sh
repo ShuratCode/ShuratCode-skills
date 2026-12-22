@@ -22,6 +22,8 @@ STATE_DIR="${UPGRADE_ALL_STATE_DIR:-$HOME/.cache/upgrade-all}"
 CLAUDE_VERSIONS_DIR="${UPGRADE_ALL_CLAUDE_VERSIONS_DIR:-$HOME/.local/share/claude/versions}"
 CLAUDE_CHANGELOG_URL="${UPGRADE_ALL_CLAUDE_CHANGELOG_URL:-https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md}"
 UV_CLEAN_DAYS="${UPGRADE_ALL_UV_CLEAN_DAYS:-30}"
+COOLDOWN_DAYS="${UPGRADE_ALL_COOLDOWN_DAYS:-7}"
+COOLDOWN_DATE=$(date -v-"${COOLDOWN_DAYS}"d +%Y-%m-%d 2>/dev/null || date -d "$COOLDOWN_DAYS days ago" +%Y-%m-%d)
 
 HAVE_JQ=0
 command -v jq >/dev/null 2>&1 && HAVE_JQ=1
@@ -51,22 +53,34 @@ version_re() {
   printf '(^|[^0-9.])%s([^0-9.]|$)' "$(printf '%s' "$1" | sed 's/\./[.]/g')"
 }
 
-excerpt_releases() { # old-version  < changelog with "## <version>" headings
+excerpt_releases() {
   awk -v stop="$(version_re "$1")" '
-    /^## / { if ($0 ~ stop) exit; on = 1 }
-    on && n < 150 { print; n++ }'
-}
-
-excerpt_marketplace() { # plugin-name  old-version  < marketplace changelog
-  awk -v head="^### \`$1\`" -v stop="→ *$(version_re "$2")" '
-    /^##/ {
-      on = 0
-      if ($0 ~ head) { if ($0 ~ stop) exit; on = 1 }
+    /^## / {
+      if ($0 ~ stop) exit
+      on = ($0 ~ /[0-9]+[.][0-9]+/ && tolower($0) !~ /unreleased/)
     }
     on && n < 150 { print; n++ }'
 }
 
-record_changes() { # title  excerpt
+excerpt_marketplace() {
+  awk -v head="^### \`$1\`" -v stop="$(version_re "$2")" '
+    /^## / { released = (tolower($0) !~ /unreleased/) }
+    /^##/ {
+      on = 0
+      if (released && $0 ~ head) {
+        to = $0; sub(/:.*/, "", to); sub(/.*→/, "", to)
+        if (to ~ stop) exit
+        on = 1
+      }
+    }
+    on && n < 150 { print; n++ }'
+}
+
+version_gt() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]
+}
+
+record_changes() {
   [ -n "$2" ] || return 0
   printf '=== %s ===\n%s\n\n' "$1" "$2" >> "$CHANGES"
 }
@@ -78,7 +92,7 @@ major_of() {
   esac
 }
 
-clean_step() { # name  line-pattern  command...
+clean_step() {
   local name="$1" pat="$2" out rc detail; shift 2
   echo "### cache $name: $*" >> "$LOG"
   out=$("$@" 2>&1); rc=$?
@@ -103,16 +117,20 @@ if command -v brew >/dev/null 2>&1; then
     n_cask=$(brew outdated --cask 2>/dev/null | wc -l | tr -d ' ')
     brew_rows() {
       [ "$HAVE_JQ" -eq 1 ] || return 0
-      brew outdated "$@" --json=v2 2>/dev/null | jq -r '
+      local json
+      json=$(brew outdated "$@" --json=v2 2>>"$LOG")
+      printf '%s' "$json" | jq -e 'has("formulae") and has("casks")' >/dev/null 2>&1 || return 1
+      printf '%s' "$json" | jq -r '
         (.formulae + .casks)[] | select(.pinned != true)
-        | [.name, (.installed_versions[-1] // "?"), .current_version] | @tsv' 2>/dev/null
+        | [.name, (.installed_versions[-1] // "?"), .current_version] | @tsv'
     }
-    BREW_BEFORE=$(brew_rows)
+    BREW_BEFORE=$(brew_rows) || add "brew-packages" "FAILED" "brew outdated failed before the upgrade; no per-package lines"
     fail=0
     logrun "brew upgrade" brew upgrade || fail=1
     logrun "brew upgrade --cask" brew upgrade --cask || fail=1
-    BREW_AFTER=$(brew_rows)
-    BREW_GREEDY=$(brew_rows --cask --greedy)
+    brew_after_ok=1
+    BREW_AFTER=$(brew_rows) || brew_after_ok=0
+    BREW_GREEDY=$(brew_rows --cask --greedy-auto-updates) || BREW_GREEDY=""
     logrun "brew cleanup --prune=all" brew cleanup --prune=all || true
     logrun "brew autoremove" brew autoremove || true
     if [ "$fail" -ne 0 ]; then
@@ -121,6 +139,10 @@ if command -v brew >/dev/null 2>&1; then
       add "homebrew" "CURRENT" "no outdated formulae or casks"
     else
       add "homebrew" "UPGRADED" "${n_formula} formulae, ${n_cask} casks"
+    fi
+    if [ "$brew_after_ok" -eq 0 ] && [ -n "$BREW_BEFORE" ]; then
+      add "brew-packages" "FAILED" "brew outdated failed after the upgrade; cannot confirm which packages moved"
+      BREW_BEFORE=""
     fi
     while IFS=$'\t' read -r name old new; do
       [ -z "$name" ] && continue
@@ -133,7 +155,7 @@ if command -v brew >/dev/null 2>&1; then
     while IFS=$'\t' read -r name old new; do
       [ -z "$name" ] && continue
       printf '%s\n' "$BREW_AFTER" | cut -f1 | grep -qxF "$name" && continue
-      add "brew/$name" "AVAILABLE" "$old → $new, updates itself — brew upgrade --cask --greedy $name"
+      add "brew/$name" "AVAILABLE" "$old → $new, updates itself — brew upgrade --cask --greedy-auto-updates $name"
     done < <(printf '%s\n' "$BREW_GREEDY")
   else
     add "homebrew" "FAILED" "brew update failed"
@@ -174,16 +196,21 @@ if command -v claude >/dev/null 2>&1; then
 
   cc_bin=$(command -v claude)
   cc_target=$(readlink "$cc_bin" 2>/dev/null)
-  if [ -d "$CLAUDE_VERSIONS_DIR" ] && [ "$(dirname "$cc_target")" = "$CLAUDE_VERSIONS_DIR" ]; then
-    cc_cur=$(basename "$cc_target")
+  cc_cur=$(basename "$cc_target")
+  if [ -d "$CLAUDE_VERSIONS_DIR" ] && [ "$(dirname "$cc_target")" = "$CLAUDE_VERSIONS_DIR" ] \
+     && [[ "$cc_cur" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && version_gt 1.10.0 1.9.0; then
     cc_prev=$(claude_versions | { cat; echo "$cc_cur"; } | sort -uV | awk -v c="$cc_cur" '$0 == c { print p; exit } { p = $0 }')
-    removed=0; freed_kb=0
+    removed=0; freed_kb=0; in_use=""
     while IFS= read -r v; do
       [ -z "$v" ] && continue
-      [ "$v" = "$cc_cur" ] || [ "$v" = "$cc_prev" ] && continue
-      [ "$(printf '%s\n%s\n' "$v" "$cc_cur" | sort -V | tail -1)" = "$v" ] && continue
+      [ "$v" = "$cc_cur" ] || [ "$v" = "$cc_prev" ] || [ "$v" = "$cc_old" ] && continue
+      version_gt "$v" "$cc_cur" && continue
       f="$CLAUDE_VERSIONS_DIR/$v"
       [ -f "$f" ] && [ ! -L "$f" ] || continue
+      if command -v lsof >/dev/null 2>&1 && [ -n "$(lsof -t -- "$f" 2>/dev/null)" ]; then
+        in_use="$in_use $v"
+        continue
+      fi
       kb=$(du -sk "$f" | cut -f1)
       if rm -f "$f"; then
         removed=$((removed + 1)); freed_kb=$((freed_kb + kb))
@@ -191,7 +218,9 @@ if command -v claude >/dev/null 2>&1; then
       fi
     done < <(claude_versions)
     if [ "$removed" -gt 0 ]; then
-      add "claude-versions" "CLEANED" "removed $removed old version(s) ($((freed_kb / 1024)) MB), kept $cc_cur${cc_prev:+ and $cc_prev}"
+      add "claude-versions" "CLEANED" "removed $removed old version(s) ($((freed_kb / 1024)) MB), kept $cc_cur${cc_prev:+ and $cc_prev}${in_use:+, in use:$in_use}"
+    elif [ -n "$in_use" ]; then
+      add "claude-versions" "SKIPPED" "old version(s) still running:$in_use"
     fi
   fi
 fi
@@ -243,7 +272,7 @@ if command -v claude >/dev/null 2>&1; then
   SYNCED_IDS=$(printf '%s\n' "$PLUGINS" | awk -F'\t' '$3 == "synced" { print $1 }')
   SELF_ID=$(printf '%s\n' "$INSTALLED_IDS" | grep -E '^upgrade-all@' | head -1)
 
-  plugin_changes() { # id  old  new
+  plugin_changes() {
     local id="$1" name="${1%%@*}" mkt="${1#*@}" dir excerpt=""
     dir="$HOME/.claude/plugins/cache/$mkt/$name/$3"
     if [ -f "$dir/CHANGELOG.md" ]; then
@@ -358,37 +387,63 @@ if ! command -v npm >/dev/null 2>&1; then
 elif [ "$HAVE_JQ" -eq 0 ]; then
   add "npm-global" "SKIPPED" "jq not installed (needed to read npm outdated)"
 else
-  NPM_ROWS=$(npm outdated -g --json 2>>"$LOG" | jq -r '
-    to_entries[] | select(.value.current != null and .value.latest != null)
-    | [.key, .value.current, .value.latest] | @tsv' 2>/dev/null \
-    | awk -F'\t' '$1 == "npm" { last = $0; next } { print } END { if (last != "") print last }')
-  if [ -z "$NPM_ROWS" ]; then
-    add "npm-global" "CURRENT" "no outdated global packages ($(npm prefix -g 2>/dev/null))"
+  npm_global_version() {
+    npm ls -g --depth 0 --json 2>>"$LOG" | jq -r --arg n "$1" '.dependencies[$n].version // empty'
+  }
+  NPM_JSON=$(npm outdated -g --json 2>>"$LOG")
+  printf '### npm outdated -g --json\n%s\n' "$NPM_JSON" >> "$LOG"
+  [ -n "$NPM_JSON" ] || NPM_JSON='{}'
+  if ! printf '%s' "$NPM_JSON" | jq -e 'type == "object" and (has("error") | not)' >/dev/null 2>&1; then
+    add "npm-global" "FAILED" "npm outdated -g failed (offline or registry error)"
   else
-    while IFS=$'\t' read -r name cur latest; do
-      [ -z "$name" ] && continue
-      if [ "$(major_of "$cur")" != "$(major_of "$latest")" ]; then
-        add "npm/$name" "AVAILABLE" "$cur → $latest is a major bump — npm install -g $name@$latest"
-      elif logrun "npm install -g $name@$latest" npm install -g "$name@$latest"; then
-        add "npm/$name" "UPGRADED" "$cur → $latest"
-      else
-        add "npm/$name" "FAILED" "npm install -g $name@$latest failed"
-      fi
-    done < <(printf '%s\n' "$NPM_ROWS")
+    NPM_ROWS=$(printf '%s' "$NPM_JSON" | jq -r '
+      to_entries[] | select(.value.current != null and .value.latest != null)
+      | [.key, .value.current, .value.latest, (.value.location // "")] | @tsv' \
+      | awk -F'\t' '$1 == "npm" { last = $0; next } { print } END { if (last != "") print last }')
+    if [ -z "$NPM_ROWS" ]; then
+      add "npm-global" "CURRENT" "no outdated global packages ($(npm prefix -g 2>/dev/null))"
+    else
+      while IFS=$'\t' read -r name cur latest loc; do
+        [ -z "$name" ] && continue
+        if [ -n "$loc" ] && [ -L "$loc" ]; then
+          add "npm/$name" "SKIPPED" "linked install (npm link), not touched"
+        elif ! version_gt "$latest" "$cur"; then
+          add "npm/$name" "SKIPPED" "registry latest $latest is not newer than $cur"
+        elif [ "$(major_of "$cur")" != "$(major_of "$latest")" ]; then
+          add "npm/$name" "AVAILABLE" "$cur → $latest is a major bump — npm install -g $name@$latest"
+        elif logrun "npm install -g $name@^$cur --before=$COOLDOWN_DATE" \
+               npm install -g "$name@^$cur" --before="$COOLDOWN_DATE"; then
+          new=$(npm_global_version "$name")
+          if [ -n "$new" ] && [ "$new" != "$cur" ]; then
+            add "npm/$name" "UPGRADED" "$cur → $new"
+          else
+            add "npm/$name" "SKIPPED" "$latest is newer than the ${COOLDOWN_DAYS}-day cooldown"
+          fi
+        else
+          add "npm/$name" "FAILED" "npm install -g $name@^$cur failed"
+        fi
+      done < <(printf '%s\n' "$NPM_ROWS")
+    fi
   fi
 fi
 
 # ---------------------------------------------------------------------------
 # uv tools
 # ---------------------------------------------------------------------------
-uv_tools() { uv tool list 2>/dev/null | awk '$1 != "-" && NF >= 2 { print $1 "\t" $2 }'; }
+uv_tools() {
+  local out
+  out=$(uv tool list 2>>"$LOG") || return 1
+  printf '%s\n' "$out" | awk '$1 != "-" && $2 ~ /^v[0-9]/ { print $1 "\t" $2 }'
+}
 
 if command -v uv >/dev/null 2>&1; then
-  UV_BEFORE=$(uv_tools)
-  if [ -z "$UV_BEFORE" ]; then
+  if ! UV_BEFORE=$(uv_tools); then
+    add "uv-tools" "FAILED" "uv tool list failed"
+  elif [ -z "$UV_BEFORE" ]; then
     add "uv-tools" "SKIPPED" "no uv tools installed"
-  elif logrun "uv tool upgrade --all" uv tool upgrade --all; then
-    UV_AFTER=$(uv_tools)
+  elif logrun "uv tool upgrade --all --exclude-newer $COOLDOWN_DATE" \
+         uv tool upgrade --all --exclude-newer "$COOLDOWN_DATE"; then
+    UV_AFTER=$(uv_tools) || UV_AFTER=""
     moved=0
     while IFS=$'\t' read -r name old; do
       [ -z "$name" ] && continue
@@ -410,17 +465,23 @@ fi
 # Mac App Store
 # ---------------------------------------------------------------------------
 mas_rows() {
-  mas outdated 2>/dev/null \
+  local out
+  out=$(mas outdated 2>>"$LOG") || return 1
+  printf '%s\n' "$out" \
     | sed -nE 's/^ *([0-9]+) +(.*[^ ]) +\(([^ ]+) +-> +([^ )]+)\).*/\1	\2	\3	\4/p'
 }
 
 if command -v mas >/dev/null 2>&1; then
-  MAS_BEFORE=$(mas_rows)
-  if [ -z "$MAS_BEFORE" ]; then
+  if ! MAS_BEFORE=$(mas_rows); then
+    add "app-store" "FAILED" "mas outdated failed"
+  elif [ -z "$MAS_BEFORE" ]; then
     add "app-store" "CURRENT" "no outdated apps"
   elif sudo -n true 2>/dev/null; then
-    logrun "sudo mas upgrade" sudo -n mas upgrade
-    MAS_AFTER=$(mas_rows)
+    logrun "sudo mas upgrade" sudo -n mas upgrade || add "app-store" "FAILED" "sudo mas upgrade failed"
+    if ! MAS_AFTER=$(mas_rows); then
+      add "app-store" "FAILED" "mas outdated failed after the upgrade; cannot confirm which apps moved"
+      MAS_BEFORE=""
+    fi
     while IFS=$'\t' read -r id name old new; do
       [ -z "$id" ] && continue
       if printf '%s\n' "$MAS_AFTER" | cut -f1 | grep -qxF "$id"; then
@@ -443,10 +504,12 @@ fi
 # macOS updates (reported, never installed)
 # ---------------------------------------------------------------------------
 if command -v softwareupdate >/dev/null 2>&1; then
-  SU_OUT=$(softwareupdate -l 2>&1)
-  printf '### softwareupdate -l\n%s\n' "$SU_OUT" >> "$LOG"
+  SU_OUT=$(softwareupdate -l 2>&1); su_rc=$?
+  printf '### softwareupdate -l\n%s\n(exit %s)\n' "$SU_OUT" "$su_rc" >> "$LOG"
   SU_LABELS=$(printf '%s\n' "$SU_OUT" | sed -n 's/^\* Label: //p')
-  if [ -z "$SU_LABELS" ]; then
+  if [ "$su_rc" -ne 0 ]; then
+    add "macos" "FAILED" "softwareupdate -l exited $su_rc"
+  elif [ -z "$SU_LABELS" ]; then
     add "macos" "CURRENT" "no macOS updates"
   else
     while IFS= read -r label; do

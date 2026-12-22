@@ -28,16 +28,20 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/upgrade-all.sh"
 The script runs, in order:
 
 1. Homebrew: update, upgrade, cask upgrade, cleanup, autoremove. One `brew/<name>` line per
-   package with its versions. Casks that update themselves are reported, not upgraded.
+   package with its versions. Casks marked `auto_updates` are reported, not upgraded
+   (`brew upgrade --cask --greedy-auto-updates <name>`).
 2. Claude Code CLI: `claude update`. Then it deletes old versions in
-   `~/.local/share/claude/versions`, and keeps the current one, the one before it, and any newer one.
+   `~/.local/share/claude/versions`. It keeps the current one, the one before it, the one that
+   ran before the update, any newer one, and any version a running process still uses.
 3. Claude Code plugins: a discovery loop over `claude plugins list --json` that updates each
    plugin (`upgrade-all` self last), so no plugin is missed because a hardcoded list went
    stale. Plugins synced from claude.ai (`@synced`) are skipped. Then it reports plugins in
    this plugin's own marketplace that are not installed yet.
-4. npm global packages: installs minor and patch bumps (`npm` itself last). A major bump is
-   only reported, because it can break callers. For `0.x` a minor bump counts as major.
-5. uv tools: `uv tool upgrade --all`.
+4. npm global packages: installs minor and patch bumps (`npm` itself last), only releases
+   older than the cooldown (`--before`). A major bump is only reported, because it can break
+   callers. For `0.x` a minor bump counts as major. Linked installs and a registry version
+   that is not newer are skipped.
+5. uv tools: `uv tool upgrade --all --exclude-newer`, with the same cooldown.
 6. Mac App Store: `mas upgrade` needs root, so it runs only when `sudo -n` works without a
    password. Otherwise each outdated app is reported.
 7. macOS: `softwareupdate -l` is reported, never installed.
@@ -45,6 +49,9 @@ The script runs, in order:
    `~/.cache/upgrade-all`), `npm cache verify`, `pip3 cache purge`, `bun pm cache rm`,
    `pnpm store prune`, `pre-commit gc`, and `poetry cache clear` for each poetry cache. A
    tool that is not installed is left out.
+
+The cooldown is `UPGRADE_ALL_COOLDOWN_DAYS` (default 7). A release newer than that waits for a
+later run, so a bad or hijacked release has time to be pulled first.
 
 It prints exactly one `=== UPGRADE-ALL SUMMARY ===` block and writes verbose per-step
 output to a log file. When something upgraded, it also writes changelog excerpts to a
@@ -75,6 +82,8 @@ Claude Code, plugins, npm, uv, App Store, macOS, caches.
   plugin, an npm major bump, a self-updating cask, an App Store app that needs root, or a
   macOS update. The detail carries the command to run. Surface these so the user can
   decide; do **not** install them automatically.
+- A tool that errors (offline, registry error, a failed re-check) gives a `FAILED` line, never
+  `CURRENT`.
 - If any line is `FAILED`, the script appends the tail of the log and a `LOG:` path.
   Mention the failure and, only if the user wants to dig in, read that log file with the
   Read tool.
