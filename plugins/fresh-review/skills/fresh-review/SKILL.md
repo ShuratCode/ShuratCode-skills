@@ -1,20 +1,17 @@
 ---
 name: fresh-review
 description: |
-  Architect-first, fresh-eyes code review. Every run starts with an architecture risk tier — low,
-  medium, or high — set by a context-isolated pass that reads the code alone. Low means no
-  architecture change: the code review runs on its own, with no stop. Medium and high get a short
-  brief for the human, who reads architecture, not code: a before and an after diagram in the
-  domain's own DDD language (bounded contexts, aggregates, services, events, outside systems — no
-  class names or code), at most two paragraphs on what changed, and, when the UI changed, the
-  screenshots attached to the PR. Medium goes on to the code review in the same turn; high waits
-  for the user's go. The code review runs context-isolated subagents that cannot read design docs,
-  intent, or prior session context: a fast implementation pass and an isolated security audit
-  always, the lattice review only when the feature has a lattice design or context doc. Chat gets
-  the verdict and each finding as one plain sentence about what goes wrong — the code diffs go to
-  report.md, for the session that fixes them. A finding blocks only with a concrete failure
-  scenario. A cross-model Codex pass runs on request ("with codex", "cross-model review") and is a
-  must on high-risk changes. Triages findings against the producer-context and logs the run.
+  Architect-first, fresh-eyes code review. Every run starts with a context-isolated pass that reads
+  the code alone, says in plain words what the change does (before, now, cost), and sets an
+  architecture risk tier. Low runs the code review with no stop. Medium and high also get a before
+  and an after diagram in the domain's own DDD language and, when the UI changed, the PR's
+  screenshots. Medium goes on in the same turn; high waits for the user's go. The code review runs
+  context-isolated subagents that cannot read design docs, intent, or prior session context: an
+  implementation pass and a security audit always, the lattice review only when the feature has a
+  lattice design or context doc, and a cross-model Codex pass on request ("with codex",
+  "cross-model review") or on high-risk changes. The final message stands alone: the verdict, what
+  the change does, and each finding as one plain sentence. The code diffs go to report.md. A
+  finding blocks only with a concrete failure scenario.
 
   Use when the user asks to "fresh review", "fresh-eyes review", "review my changes", "pre-commit
   review", "review before commit", "review with no bias", "independent review", "what did I miss",
@@ -24,10 +21,11 @@ description: |
   git commit or push when the diff exceeds ~50 lines or touches auth,
   payments, migrations, or security-sensitive code.
 
-  Has a **stack** mode for a stack of PRs: it reviews nothing itself, plans which PRs are reviewed
-  alone and which together, prints one handoff prompt per review for the user to run in a new
-  session, and tracks the stack's verdict. Use it when the user asks to "review this stack",
-  "review the stack for PR 42", "review PRs 41 42 43", or names two or more PRs.
+  Has a **stack** mode for several PRs, stacked or not: it starts one review session per PR,
+  collects the approvals it needs into one question, merges the findings, checks that the PRs fit
+  together, and sends one summary of the whole change. Use it when the user asks to "review this
+  stack", "review the stack for PR 42", "review PRs 41 42 43", names two or more PRs, or gives a
+  Slack link that asks for a review.
 
   PR reviews and stack units also support a **re-review** (`--delta`): it reviews only what changed
   since the last review and checks that each earlier blocker is fixed. Use it when the user asks
@@ -65,15 +63,16 @@ The user is an architect. They read parts and how the parts connect, not code. S
 |---|---|---|
 | "fresh review", "review before I commit", "what does this change do" | *(none)* | your branch |
 | "review PR 42", a `github.com/…/pull/42` URL | `--pr 42` | PR 42's head commit |
-| "review this stack", "review the stack for PR 42", "review PRs 41 42 43" | `--stack "<refs>"` | nothing — this session only plans |
+| "review this stack", "review the stack for PR 42", "review PRs 41 42 43", a Slack link that names several PRs | `--stack "<refs>"` | each PR, in a session of its own; this session coordinates |
 | "re-review PR 42", "review PR 42 again", "review the fixes on PR 42" | `--pr 42 --delta` | only what changed on PR 42 since its last review |
 
-Every mode except stack runs the same flow: risk tier, then the brief (medium and high), then the code review. Whenever the review subject has a PR, the run also gathers PR context (Step 4.7), shows the PR's screenshots in the brief when the UI changed, and, if the PR carried static-analysis findings, verifies each was handled (Pass W).
+Every mode except stack runs the same flow: risk tier, then the brief (medium and high), then the code review, then one final message that stands alone (Step 8). Whenever the review subject has a PR, the run also gathers PR context (Step 4.7), shows the PR's screenshots in the brief when the UI changed, and, if the PR carried static-analysis findings, verifies each was handled (Pass W).
 
 Resolve the mode once, from the invocation, and pass it to `fr-preflight.sh`. Do not re-derive it later.
 
-- **Explicit flags win.** When the request already carries `--pr`, `--since-pr`, or `--stack`, pass them through verbatim and do not re-read the numbers in it. A stack handoff starts with `--pr 43 --since-pr 42`: that is one pr-remote review, not a stack.
+- **Explicit flags win.** When the request already carries `--pr`, `--since-pr`, or `--stack`, pass them through verbatim and do not re-read the numbers in it. A stack handoff starts with `--pr 43`: that is one pr-remote review, not a stack.
 - The word **stack**, or **two or more** PR numbers or pull URLs, means `--stack "<the refs>"`. One ref with the word stack ("review the stack for PR 42") is enough: the script finds the rest of the stack.
+- A **Slack link** (`https://<workspace>.slack.com/archives/…`) means: find the PRs first, as "Slack link" in `$FR_REFS/stack.md` says (`${CLAUDE_PLUGIN_ROOT}/skills/fresh-review/references/stack.md`), then use `--pr` for one PR or `--stack` for several.
 - A **number or pull URL** anywhere in the request means `--pr <that>`.
 - **Re-review words** with a PR ref — "re-review", "review again", "review the fixes", "only what changed since the last review" — add `--delta`. With no PR ref there is nothing to re-review against: say that re-review works for PRs and stack units only, and run the normal review.
 - Everything else is the default. `--mode pr` is still accepted and runs the default flow.
@@ -85,13 +84,13 @@ Pass U (Step 4.8) reads the diff alone and sets one tier for the change:
 
 | Tier | What it means | What the user gets | Does the run stop? |
 |---|---|---|---|
-| **low** | no architecture change — logic, fixes, tests, docs, config values, a refactor inside one part | one line, then the code review result | no |
-| **medium** | the architecture changes inside one bounded context — a new or removed part, a new link between parts, a changed internal contract | the brief, then the code review result, in the same turn | no |
-| **high** | the change crosses a boundary or is hard to undo — a new or split context, a contract other contexts or clients use, data ownership moves, a new outside system, auth or trust boundaries, a migration that changes what is stored | the brief, then a stop for the user's go | **yes**, until the user says go (or `--understood`) |
+| **low** | no architecture change — logic, fixes, tests, docs, config values, a refactor inside one part | the final message | no |
+| **medium** | the architecture changes inside one bounded context — a new or removed part, a new link between parts, a changed internal contract | the brief, then the final message, in the same turn | no |
+| **high** | the change crosses a boundary or is hard to undo — a new or split context, a contract other contexts or clients use, data ownership moves, a new outside system, auth or trust boundaries, a migration that changes what is stored | the brief, a stop for the user's go, then the final message | **yes**, until the user says go (or `--understood`) |
 
 A high tier also makes Codex a must (`CODEX_REASON=tier`).
 
-The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) and sets the code review's depth: a wider security read and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no brief, a deep code review.
+The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) and sets the code review's depth: a wider security read and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no diagrams, a deep code review.
 
 ### The Codex opt-in
 
@@ -117,7 +116,7 @@ The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-pac
 
 ### Stack mode and re-review
 
-- **Stack mode** (`--stack`) turns this session into an orchestrator. It reviews no code: it plans review units, prints one handoff per unit for the user to run in a new session, and tracks the `STACK REPORT` lines the user pastes back. A stack of one PR is reviewed here as a normal `--pr` run. The rules are in `$FR_REFS/stack.md`; Step 1 says when to read it.
+- **Stack mode** (`--stack`) turns this session into a coordinator. It starts one review session per PR, asks the user once for every approval, merges the findings, and sends one summary. A stack of one PR is reviewed here as a normal `--pr` run. The rules are in `$FR_REFS/stack.md`; Step 1 says when to read it.
 - **Re-review** (`--delta`, pr-remote and stack units only) reviews only what changed since the last recorded review of the PR, and Pass F checks each earlier blocker. The tier is the delta's tier. The rules are in `$FR_REFS/delta.md`; Step 1.6 says when to read it.
 
 ## Configuration
@@ -125,10 +124,10 @@ The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-pac
 ```
 LATTICE_REVIEW_CMD="/lattice:review"     # Lattice standards conformance (plugin-namespaced)
 CODEX_JOIN_BUDGET=240                    # seconds to wait for Codex after the Claude passes return
-FR_RUN_RETENTION=20                      # run directories kept before pruning (env var, read by fr-log.sh)
+FR_RUN_RETENTION=20                      # run directories kept before pruning; a stack with open reviews is kept up to 7 days (env var, read by fr-log.sh)
 DDD_DOC=".lattice/standards/ddd-principles.md"   # vocabulary for Pass U; resolved by fr-ddd-vocab.sh
 FR_UI_MAX_IMAGES=6                       # PR screenshots shown in the brief (env var, read by fr-ui-images.sh)
-FR_STACK_SMALL_LINES=80                  # stack mode: a PR this small joins the unit below it (env var)
+FR_UNIT_MODEL="sonnet"                   # stack mode: the model each review session starts on
 FR_HANDOFF_CMD="/fresh-review:review"    # stack mode: the command each handoff starts with (env var)
 ```
 
@@ -142,7 +141,7 @@ FR_HANDOFF_CMD="/fresh-review:review"    # stack mode: the command each handoff 
 
 Two audiences, two artifacts. Do not confuse them.
 
-- **Chat is for the architect, and it is kept lean.** First the tier: one line for low, the brief for medium and high (Step 4.8). After the code review: the verdict on its own line, then one plain sentence per blocker and should-fix finding, one line per by-design finding, and the count of comments to drop. No code blocks in the review — the diffs are in `report.md`. Chat reads like a normal reply to a person: short sentences, bullets with bold labels, links. Every file reference is a link. A source-text test finding names the behavior the test claims to guard and the behavior test that replaces it.
+- **Chat is for the architect, and it is kept lean.** The last message of the run is the whole report, and it stands alone: the verdict, what the change does, one plain sentence per blocker and should-fix finding, what to check before the merge, and a link to the full report (Step 8). The user often reads only that message, so it never points to something printed earlier. No code blocks. Short sentences, links for every file. A source-text test finding names the behavior the test claims to guard and the behavior test that replaces it.
 - **Disk carries the long form.** The brief's full Pass U report, every finding with its ` ```diff ` block, the comment list, the noise and misread findings, the coverage notes, raw pass reports, the diff packet, and the run log all live in the run directory (`report.md` and `raw/`).
 - **Nothing is for GitHub.** No mode posts, comments, or edits a PR. See "What this skill does NOT do".
 
@@ -160,7 +159,7 @@ The same principle governs the shell work: every mechanical step is a script in 
 
 ## Workflow
 
-Steps run in order. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** is skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
+Steps run in order, with one exception: Steps 9 and 10 run before Step 8 prints its report, so the report is the last message. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** is skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
 
 Every script takes `$RUN_DIR` and reads the rest of its inputs from `$RUN_DIR/state.env`, which `fr-preflight.sh` creates and later scripts append to. You never have to thread variables between Bash calls by hand — and because state lives on disk, a run interrupted mid-way can still be restored on the next turn.
 
@@ -353,7 +352,7 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 
 **Pass U runs alone, before any other reviewer.** Launch it with `model: $MODEL_U` (see "Subagent models" in Step 5), in its own message: one subagent, no other subagent, no Codex command, no Step 5 work. Its prompt is the Step 5 isolation contract, verbatim, followed by this task, which replaces the contract's return-format block:
 
-> Your job is not to find defects. Your job is to judge whether this change changes the architecture, and when it does, to show the architecture before and after to a software architect who will not read the code. Read `{{RUN_DIR}}/packet/ddd.md` first — the repo's domain vocabulary — then `diff.patch`. Open a source file from `{{SOURCE_ROOT}}` only to learn what an existing part is or who uses it. To read a file as it was before the change, run `git -C {{SOURCE_ROOT}} show <BEFORE_REV from scope.txt>:<path>` — the only git command you may run.
+> Your job is not to find defects. Your job is to tell a software architect who will not read the code what this change does, to judge whether it changes the architecture, and when it does, to show the architecture before and after. Read `{{RUN_DIR}}/packet/ddd.md` first — the repo's domain vocabulary — then `diff.patch`. Open a source file from `{{SOURCE_ROOT}}` only to learn what an existing part is or who uses it. To read a file as it was before the change, run `git -C {{SOURCE_ROOT}} show <BEFORE_REV from scope.txt>:<path>` — the only git command you may run.
 >
 > When `scope.txt` has `DELTA=since-last-review`, "this change" means only the diff: what changed since the last review.
 >
@@ -367,12 +366,17 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 >
 > The worst item decides. When unsure between two tiers, pick the higher one.
 >
-> For `low`, write the one-sentence REASON and stop: SUMMARY, PARTS, BEFORE, and AFTER are `none`.
->
-> For `medium` and `high`, write:
+> For every tier, write:
 >
 > 1. **REASON** — one sentence: the item that sets the tier, in domain words.
-> 2. **SUMMARY** — at most two short paragraphs, in plain domain words. The first says what changed in the architecture and what the system can do now that it could not do before. The second, only when there is one, says what the change costs at the architecture level: new coupling, a new dependency, data that now lives in two places, a contract others must now follow, something that is hard to undo. No code names, no edge cases, no code quality — those are the code review's job. No empty verbs: "refactored", "updated", "improved" say nothing.
+> 2. **WAS**, **NOW**, **COST** — what the change does, one or two short sentences each, in plain domain words, for a reader who knows the product and has not seen the change.
+>    - **WAS** — what happened before: who or what did it, and what was missing or went wrong. For something new, say what people did without it.
+>    - **NOW** — what happens after the change, with the numbers and limits that matter to a user ("waits one hour", "at most three tries").
+>    - **COST** — what the change makes harder: a contract others must now follow, new coupling, data that lives in two places, something hard to undo. Write `none` when there is none. Do not invent one.
+>    - No code names, no edge cases, no code quality. No empty verbs: "refactored", "updated", "improved" say nothing. For a change with no visible effect (tests, docs, a refactor), say that nothing changes for users and what gets easier or safer.
+>
+> For `low`, stop there: PARTS, BEFORE, and AFTER are `none`. For `medium` and `high`, also write:
+>
 > 3. **PARTS** — each part the change adds, removes, or changes, in a few domain words, marked `added`, `removed`, or `changed`. When `{{RUN_DIR}}/delta/prior-architecture.md` exists, read it — the only file under `{{RUN_DIR}}/delta/` you may read — and add `seen` to a part that is the same architecture choice as one there; otherwise add `new`. When unsure, `new`.
 > 4. **BEFORE** and **AFTER** — two Mermaid `flowchart LR` diagrams of the same area, before and after the change. Rules:
 >    - **Domain words only.** Name each node with a term from `ddd.md` when it has one, else a plain domain noun ("Order", "Billing", "Payment provider"). Never a class, function, variable, file, table, queue, or library name, and no code identifier in any casing (not `OrderService`, not `order_repo`). A product name is allowed for an outside system ("Stripe").
@@ -392,7 +396,9 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 > TIER: low | medium | high
 > REASON: <one sentence>
 > ---
-> SUMMARY: <one or two short paragraphs — or "none">
+> WAS: <one or two sentences>
+> NOW: <one or two sentences>
+> COST: <one or two sentences — or "none">
 > ---
 > PARTS
 > - P1: <part in domain words> | added | removed | changed | new | seen: <earlier part>
@@ -419,24 +425,23 @@ printf "%s\n" "TIER='<low|medium|high>'" >> "$RUN_DIR/state.env"
 Then branch:
 
 - `STATUS: failed`, or no block → record `TIER='unknown'` and `ARCH_GATE='failed'`, print `⚠ Risk tier unknown — the architecture pass failed. Running the code review.` and go to Step 5. Name it in the Step 8 reduced-coverage line. The brief never blocks the review of a change it could not read.
-- `TIER: low` → print one line: `**Risk: low.** No architecture change — <REASON>. Running the code review.` Record `ARCH_GATE='auto'` and go to Step 5 in the same turn.
+- `TIER: low` → print one line: `**Risk: low.** No architecture change — <REASON>. Running the code review.` Keep WAS, NOW, and COST for the final message (Step 8). Record `ARCH_GATE='auto'` and go to Step 5 in the same turn.
 - `TIER: medium` → show the brief (4.8b). Record `ARCH_GATE='shown'`, print `Running the code review now.`, and go to Step 5 in the same turn.
 - `TIER: high` → show the brief (4.8b), then 4.8c.
 
 #### 4.8b: Show the brief
 
-Write it as a normal chat reply in this shape. The fence only shows the shape — do not print it:
+Send the diagrams and screenshots first, then write the text as one message after the last tool call, in this shape. Text printed between tool calls is easy to miss. The fence only shows the shape — do not print it:
 
 ````text
 **Risk: <medium | high>.** <REASON>   (<branch>, or PR #<n>: <title>)
 
-**Before**
-<the rendered BEFORE diagram>
+**What this <PR | change> does**
+- **Before:** <WAS>
+- **Now:** <NOW>
+- **Cost:** <COST>   (left out when it is none)
 
-**After**
-<the rendered AFTER diagram>
-
-<SUMMARY, verbatim>
+**Diagrams:** [before](<path>) · [after](<path>)
 
 **UI**   (only when FRONTEND_HITS is above 0)
 <the PR screenshots, or one line saying why there are none>
@@ -447,7 +452,7 @@ Write it as a normal chat reply in this shape. The fence only shows the shape �
 Rules:
 
 - **No code block around the brief.** It is normal chat text. The only code blocks it may hold are ` ```mermaid ` fallbacks.
-- **Print Pass U's REASON and SUMMARY verbatim.** Do not rewrite, "improve", or merge them with what you know. You hold the producer context; Pass U does not, and that is the point.
+- **Print Pass U's REASON, WAS, NOW, and COST verbatim**, here and in Step 8. Do not rewrite, "improve", or merge them with what you know. You hold the producer context; Pass U does not, and that is the point.
 - **Render the diagrams, do not print their source.** Write the BEFORE source (without the fence) to `$RUN_DIR/ui/before.mmd` and the AFTER source to `$RUN_DIR/ui/after.mmd`, then:
 
   ```bash
@@ -457,7 +462,7 @@ Rules:
 
   The script renders each diagram to a PNG with `mmdc`, the Mermaid CLI. It prints `DIAGRAM_before` and `DIAGRAM_after`: `mermaid`, `failed`, or `none`.
 
-  - **Show each PNG** with `SendUserFile` and `display: "render"`, the BEFORE PNG under **Before** and the AFTER PNG under **After**. Never open a PNG in Preview or with `open`. When the user asked to see the diagrams in the terminal, run `imgcat "<PNG path>"` instead. Where `SendUserFile` does not exist, print the PNG paths and say once that the user can view them with `imgcat`.
+  - **Show each PNG** with `SendUserFile` and `display: "render"`, captioned "Before" and "After". Never open a PNG in Preview or with `open`. When the user asked to see the diagrams in the terminal, run `imgcat "<PNG path>"` instead. Where `SendUserFile` does not exist, print the PNG paths and say once that the user can view them with `imgcat`.
   - **`failed`** → print that diagram's ` ```mermaid ` fence instead — one or the other, never both.
   - Do not hand-fix invalid Mermaid; a diagram you drew carries your knowledge of the intent.
 - **UI screenshots come from the PR, never from running the app.** When `FRONTEND_HITS` is above 0 and `PR_CONTEXT: present`, run:
@@ -467,9 +472,9 @@ Rules:
   ```
 
   It takes the image links from the PR description and the PR author's own comments, downloads at most `FR_UI_MAX_IMAGES` of them from GitHub's attachment hosts only, keeps a file only when it really is a PNG, JPEG, GIF, or WebP image, and prints `UI_IMAGES: <n>` with one `IMAGE_<k>: <path>` line each, plus `UI_LINKS_SKIPPED: <n>` for links on other hosts. Send each image with `SendUserFile`, `display: "render"`. Never open one with Read. When it finds none, or there is no PR, print one line: `The UI changes, but the PR has no screenshots.` or `The UI changes. There is no PR yet — screenshots in the PR description show up here.` With `UI_LINKS_SKIPPED` above 0, add `<n> more images link to other hosts; open the PR to see them.`
-- **Alternatives the author named.** When `pr-context/body.md` names alternatives the author considered, or (on your own branch) this session discussed alternatives, you may add one line under the summary: `The author also considered: <…>.` Label it as the author's. It is for the human only.
-- **The PR title line.** When the SUMMARY and the PR title disagree about what the change does, print `⚠ The PR title says <x>; the change does <y>.` State both; do not editorialize. On a re-review, never print it: the title describes the whole PR and the brief only the delta.
-- **On a re-review** the first line ends `(what changed since the last review of PR #<n>)`.
+- **Alternatives the author named.** When `pr-context/body.md` names alternatives the author considered, or (on your own branch) this session discussed alternatives, you may add one line under the bullets: `The author also considered: <…>.` Label it as the author's. It is for the human only.
+- **The PR title line.** When NOW and the PR title disagree about what the change does, print `⚠ The PR title says <x>; the change does <y>.` State both; do not editorialize. On a re-review, never print it: the title describes the whole PR and the brief only the delta.
+- **On a re-review** the first line ends `(what changed since the last review of PR #<n>)`, and the heading is **What changed since the last review**.
 
 #### 4.8c: High tier — stop for the user's go
 
@@ -699,57 +704,64 @@ For each blocker and should-fix finding, also write one **plain sentence** for c
 
 ### Step 8: Report to chat
 
-**This is the primary output.** The brief was already shown at Step 4.8; do not print it again. Write the review as a normal chat reply: a short verdict sentence, then bullets with a bold label, in full short sentences. The fence below only shows the shape — do not print it:
+**This is the primary output, and it is the last message of the turn.** Run Steps 9 and 10 first, then print it, with no tool call after it. If the host asks for a closing call (a task list or a wrap-up tool), make that call before the report too.
+
+**The report stands alone.** The user may read only this message, hours later, or in another session. Never write "see above", "brief shown", or "as shown earlier". Print what the change does again, even when the brief already showed it, and for every tier, low included.
+
+Every review has the same shape. The fence only shows the shape — do not print it:
 
 ````text
-**<COMMIT | COMMIT-WITH-FIXES | DO-NOT-COMMIT; pr-remote: APPROVE | APPROVE-WITH-COMMENTS | REQUEST-CHANGES>.** <one sentence: how many blockers and should-fix findings>
+**<VERDICT>** · <[PR <n>](<PR url>) | branch `<name>`> · <b> blockers, <s> should-fix · <low|medium|high> risk
 
-- **Scope:** <branch, or PR #<n> at <short sha>>, <N> files, +<a>/−<b>. Risk: <low|medium|high>. Took <elapsed>.
-- **Architecture:** <no change, reviewed automatically | brief shown | approved by you | carried from the last review | approval skipped (--understood) | tier unknown>.
-- **Passes:** <implementation, security[, lattice][, codex][, review][, static-analysis][, fix-check]>.
-- **Re-review:** only the changes since <short PRIOR_HEAD> (last verdict <PRIOR_VERDICT>). Earlier blockers: <total> — <fixed> fixed, <open> still open.   (only when DELTA: applied)
-- **Static analysis (<tool>):** <total> raised — <fixed> fixed, <suppressed> suppressed, <dismissed> dismissed, <unaddressed> unaddressed.   (only when Pass W ran)
-- **⚠ Reduced coverage:** <what was missing>.   (only when a pass failed / was unavailable)
+**What this <PR | change> does**
+- **Before:** <WAS>
+- **Now:** <NOW>
+- **Cost:** <COST>   (left out when it is none)
+
+**Earlier blockers:** <n> fixed, <n> open.   (only when DELTA: applied)
 
 **Blockers (<n>)**
-
-1. <The plain sentence.> ([<file>:<line>](<link>), <sources>)
-
-**Should fix (<n>)**
-
 1. <The plain sentence.> ([<file>:<line>](<link>))
 
-**By design (<n>)**
+**Should fix (<n>)**
+1. <The plain sentence.> ([<file>:<line>](<link>))
 
-- <The finding in one plain sentence> — by design because <the decision or standard>. ([<file>:<line>](<link>))
+**Check before merge:** <what this review could not prove>   (only when there is something)
 
-<n> comments and docstrings added by the change should go. Set aside <n> noise and <n> misread findings. The code for every finding is in [report.md](<RUN_DIR>/report.md).
+⚠ <a warning>   (only when a rule below asks for one)
+
+*<N> files, +<a>/−<b> at <short sha> · <passes that ran> · [full report](<RUN_DIR>/report.md)*
 
 <the closing line>
 ````
 
 Rules:
 
-- **No code blocks in the review.** No ` ```diff `, no code names. The diffs, the comment list, and the noise and misread findings live in `report.md`. Name a code thing only when there is no domain word for it, and then in inline backticks.
-- **The location is a link at the end of the line**, not the subject of the sentence. Link to the file relative to the working directory, with `:<line>` in the target. In pr-remote link to its absolute path under `SOURCE_ROOT`.
-- The verdict is the first line. Never bury it under a preamble.
-- **The Risk** on the Scope bullet is Pass U's tier. When Pass U failed, write `unknown` and add the mechanical `RISK` in brackets.
-- **The closing line.** On your own branch, when there are blockers, should-fix findings, or comments to drop: `Want me to fix the <n> blockers and <n> should-fix findings, and drop the added comments?` In pr-remote: `These are asks for the author. Nothing was posted to the PR.` On a clean `COMMIT` / `APPROVE`, no closing line.
-- For a stack unit the **Scope** bullet names every PR in it and the unit: `PRs #42–#43 at <short sha>, stack unit 1 of 3`. **The last line of the whole chat output is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42, #43 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stopped at a high-tier approval, the verdict there is `ARCH-PENDING`.
-- In pr-remote mode the **Scope** bullet names `PR_HEAD`. Add `⚠ The PR was updated during this review.` on `HEAD_DRIFT: yes`, and `⚠ The PR is MERGED` (or `CLOSED`) when it is not open.
-- **The Re-review bullet prints only when `DELTA: applied`.** Its `<open>` count is the number of `fix-check` lines still in Blockers after triage; a released one counts as fixed.
-- **The ⚠ Reduced coverage bullet prints only when the run lost a lens** — a pass that should have run failed, a requested or required Codex could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run, say it plainly: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
-- A section with zero findings is omitted. Blockers is never omitted: with none, the verdict sentence says `No blockers.`
+- **The verdict is the first thing in the message.** `COMMIT` / `COMMIT-WITH-FIXES` / `DO-NOT-COMMIT` on your own branch, `APPROVE` / `APPROVE-WITH-COMMENTS` / `REQUEST-CHANGES` in pr-remote. A clean run says `no findings` in place of the counts.
+- **Name every PR the review covers.** When `STACK_PRS` holds more than one PR, the first line names the range in place of one PR, with a link for each: `PRs [41](<url>), [42](<url>), [43](<url>)`, and the heading is **What these PRs do**.
+- **WAS, NOW, and COST are Pass U's words, verbatim.** On a re-review the heading is **What changed since the last review**. When Pass U failed, write `**What this PR does:** not known — the architecture pass failed.` Never fill it in from the PR description.
+- **No code blocks, no code names.** The diffs, the comment list, and the by-design, noise, and misread findings live in `report.md`. Name a code thing only when there is no domain word for it, and then in inline backticks.
+- **The location is a link at the end of the line**, not the subject of the sentence. Link to the file relative to the working directory, with `:<line>` in the target. In pr-remote link to the file on GitHub at `PR_HEAD` (`<repo url>/blob/<PR_HEAD>/<path>#L<line>`), because the PR checkout is already removed.
+- **A section with no findings is left out**, Blockers included: the first line already gives the count.
+- **Check before merge** names at most three concrete things that reading the code could not settle: a path no test covers, a step that never ran in staging, a setting that must exist first. Take them from the passes and the PR context. When there is nothing, leave the line out.
+- **⚠ warnings**, one line each: `The PR title says <x>; the change does <y>.` (never on a re-review) · `The PR was updated during this review.` on `HEAD_DRIFT: yes` · `The PR is MERGED` (or `CLOSED`) · `The working tree was not restored: <why>.` · `Reduced coverage: <what was missing>.` when a pass that should have run failed, a requested or required Codex could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
+- **The risk** is Pass U's tier. When Pass U failed, write `risk unknown` and add the mechanical `RISK` in brackets.
+- **The footer** names the passes in plain words: implementation, security, lattice, Codex, and the analyzer by its name (`Wiz: 3 of 3 handled`). Add `[before](<path>) · [after](<path>)` when diagrams were drawn, `approval skipped` on `--understood`, `approval carried over` on `ARCH_GATE: carried`, and `<n> by design, <n> set aside` when there are any.
+- **Earlier blockers** counts as open the `fix-check` lines still in Blockers after triage; a released one counts as fixed.
+- **The closing line.** On your own branch, when there are blockers, should-fix findings, or comments to drop: `Want me to fix the <n> blockers and <n> should-fix findings, and drop the <n> added comments?` In pr-remote, when there are findings: `These are asks for the author. Nothing was posted to the PR.` With no findings and no comments to drop, no closing line.
+- **For a stack unit, the last line of the message is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stops at a high-tier approval, the brief ends with this line too, with the verdict `ARCH-PENDING`.
 
 **When the run stopped at a high tier** (the user has not answered and the session ended): say `**Waiting for your go.** The code was not reviewed. Re-run the review, or add --understood to skip the stop.`
 
-**When the user rejected the design** (4.8c): the verdict line is `**DO-NOT-COMMIT.** The architecture was not approved; the code was not reviewed.` (pr-remote: `**REQUEST-CHANGES.**`), then the objection as the one blocker, then the closing line from 4.8c.
+**When the user rejected the design** (4.8c): print the same shape. The first line says `architecture not approved, code not reviewed` in place of the counts, and the objection is the one blocker. Then the closing line from 4.8c.
 
-### Step 8.5: Codex addendum (only when Codex landed late)
+### Step 8.5: Late Codex result (only when Codex landed late)
 
 Only when Codex was launched with `CODEX_REASON: asked` and finished after Step 8 printed. Follow Step 8.5 in `$FR_REFS/codex.md`.
 
 ### Step 9: Restore working state
+
+Steps 9 and 10 run before the Step 8 report is printed.
 
 Regardless of verdict:
 
@@ -765,7 +777,7 @@ Three independent undos, each separately gated:
 
 Everything is skipped when `CHECKPOINT=skipped`.
 
-Then tell the user: "Working tree restored — staged/unstaged split is back as it was." In pr-remote mode say instead: "Your tree was never touched; the PR checkout has been removed."
+Do not print a message about a clean restore. When a part failed, the Step 8 report carries a ⚠ line that says so.
 
 This must run even on abort or error. If the user interrupts mid-review, restoring the tree is the first thing you do on the next turn — `fr-restore.sh "$RUN_DIR"` is all it takes.
 
@@ -773,7 +785,7 @@ This must run even on abort or error. If the user interrupts mid-review, restori
 
 **In pr-remote, record the review first:** follow "At Step 10: record the review" in `$FR_REFS/pr-remote.md`.
 
-Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, summary, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
+Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, WAS, NOW, COST, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
 
 ## Failure modes and recovery
 
@@ -788,7 +800,7 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **Forbidden read detected** → Step 6 handles it. A Pass U leak: re-spawn it, or label the brief `[intent-contaminated]`.
 - **`runs.jsonl` fails to validate** → the line is dropped, `$RUN_DIR/run.json` is kept, tell the user.
 - **Pass U fails** → do not block. Print `⚠ Risk tier unknown`, go to Step 5, name it in the reduced-coverage line, log `architecture.gate: failed`.
-- **Pass U puts code names in the diagrams or the summary** (a class, a function, a file, a table) → re-spawn it once with the "domain words only" rule repeated. On a second failure, show what it returned and note it.
+- **Pass U puts code names in the diagrams or in WAS, NOW, or COST** (a class, a function, a file, a table) → re-spawn it once with the "domain words only" rule repeated. On a second failure, show what it returned and note it.
 - **Pass U sets `low` but its PARTS list added or removed parts** → treat the tier as `medium` and show the brief. The tier rule says the worst item decides.
 - **A diagram does not render** (`DIAGRAM_<x>: failed`, most often invalid Mermaid) → print its fence as 4.8b says. Do not hand-fix it.
 - **`mmdc` is not on PATH** → every diagram is `failed`. Print the Mermaid fences and say once that `mmdc` is missing.
@@ -813,16 +825,18 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 
 ## Examples
 
-**"fresh review my changes before I commit"** on a branch that fixes an off-by-one in invoice totals → Pass U: `TIER: low` — no part or link changes. Chat: `**Risk: low.** No architecture change — the fix stays inside invoice totals. Running the code review.` Pass I and Pass B run. Chat: `**COMMIT-WITH-FIXES.** No blockers, one should-fix finding.` with one plain sentence, and the offer to fix it.
+**"fresh review my changes before I commit"** on a branch that fixes an off-by-one in invoice totals → Pass U: `TIER: low` — no part or link changes. Chat: `**Risk: low.** No architecture change — the fix stays inside invoice totals. Running the code review.` Pass I and Pass B run. The final message: `**COMMIT-WITH-FIXES** · branch `fix-totals` · 0 blockers, 1 should-fix · low risk`, then **What this change does** (Before: an invoice with one line showed a total of zero. Now: the total counts every line.), the one finding in a plain sentence, and the offer to fix it.
 
-**"fresh review"** on a branch that adds a retry wrapper around the payment provider client → Pass U: `TIER: medium` — a new retry mechanism inside the Checkout context. The brief: BEFORE shows Checkout calling the Payment provider once; AFTER adds a `Retry policy` service between them, marked added. Summary: checkout no longer fails on the first provider timeout; the cost is that a charge can now be sent more than once, so the provider link must be safe to repeat. The code review runs in the same turn. Chat gets one blocker: `A retried payment can charge the customer twice when the provider is slow.`
+**"fresh review"** on a branch that adds a retry wrapper around the payment provider client → Pass U: `TIER: medium` — a new retry mechanism inside the Checkout context. The brief: BEFORE shows Checkout calling the Payment provider once; AFTER adds a `Retry policy` service between them, marked added. Before: checkout failed on the first provider timeout. Now: it tries three times. Cost: a charge can be sent more than once, so the provider link must be safe to repeat. The code review runs in the same turn. The final message repeats those three lines and has one blocker: `A retried payment can charge the customer twice when the provider is slow.`
 
-**"review PR 42"** that moves refund records from Billing into a new Ledger context and publishes a `Refund issued` event → Pass U: `TIER: high`. The brief shows BEFORE (Billing owns refunds) and AFTER (Ledger owns them, Billing listens to the event), two paragraphs, and the two screenshots from the PR description because the refund page changed. Codex becomes a must. The run stops: `Say "go" to run the code review, or tell me what you would change in the design.` The user says "go"; Pass I, Pass B, and Codex run; the findings are asks for the author.
+**"review PR 42"** that moves refund records from Billing into a new Ledger context and publishes a `Refund issued` event → Pass U: `TIER: high`. The brief shows BEFORE (Billing owns refunds) and AFTER (Ledger owns them, Billing listens to the event), what the PR does in three bullets, and the two screenshots from the PR description because the refund page changed. Codex becomes a must. The run stops: `Say "go" to run the code review, or tell me what you would change in the design.` The user says "go"; Pass I, Pass B, and Codex run; the findings are asks for the author.
 
-**"review PR 42"**, and the user answers the brief with "refunds must stay in Billing" → `ARCH_GATE='rejected'`. No code review. `**REQUEST-CHANGES.** The architecture was not approved; the code was not reviewed.` with the objection as the one blocker.
+**"review PR 42"**, and the user answers the brief with "refunds must stay in Billing" → `ARCH_GATE='rejected'`. No code review. `**REQUEST-CHANGES** · PR 42 · architecture not approved, code not reviewed · high risk`, what the PR does, and the objection as the one blocker.
 
 **"fresh review, don't wait for me"** → `--understood`. A high tier shows its brief and goes on.
 
-**"fresh review with codex"** → `--codex`. Same run plus Pass C in the background; Step 8.5 posts an addendum if it lands late.
+**"fresh review with codex"** → `--codex`. Same run plus Pass C in the background; Step 8.5 reports it if it lands late.
 
 **"re-review PR 42"** after fixes → `--pr 42 --delta`. Pass U sets the delta's tier: the fixes touch no parts, so `low`, and no stop. Pass F checks the earlier blockers.
+
+**A Slack link to "please review these two PRs"** → read the thread, take the two PR links, `--stack "12761,12764"`. One session per PR, one question for the approvals, one summary for the whole change.

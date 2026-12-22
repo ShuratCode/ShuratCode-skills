@@ -31,21 +31,16 @@ Check Codex once:
 
 - **Done, rc=0** → compact it. Codex prepends repo instruction text and template scaffolding to its output, so do not read `codex.md` into your own context. Spawn one compactor subagent with `model: $MODEL_X`: *"Read `$RUN_DIR/raw/codex.md`. It contains echoed instruction text and template scaffolding before the real content — ignore all of it. Return only the Step 5 compact block with `PASS: codex`, one line per genuine finding, each with its ` ```diff ` block when Codex gave a code fix. No preamble."*
 - **Done, rc≠0** → read `codex.err`, record `CODEX_FAILED: <reason>`, continue.
-- **Still running past `CODEX_JOIN_BUDGET`** → when `CODEX_REASON` is `asked`, proceed without it. The verdict ships labeled Claude-only, and when the background task exits you post the addendum (Step 8.5). Nothing is killed; the work completes and lands on disk either way.
+- **Still running past `CODEX_JOIN_BUDGET`** → when `CODEX_REASON` is `asked`, proceed without it. The verdict ships labeled Claude-only, and when the background task exits you report it (Step 8.5). Nothing is killed; the work completes and lands on disk either way.
 - **Still running, and the run is high-risk** (`RISK: high`, or `CODEX_REASON` is `risk` / `risk-pass`) → **do not proceed.** Codex is required here, so the budget does not apply. Say `Codex ⧗ required for a high-risk change — waiting` and wait for the background task to exit; the harness re-invokes you when it does.
 
-## Step 8.5: Codex addendum (only when Codex landed late)
+## Step 8.5: Late Codex result (only when Codex landed late)
 
 **Only reachable when Codex was launched with `CODEX_REASON: asked` on a normal-risk run.** A Codex-off run has no background task, and a high-risk run waits for Codex before the verdict, so neither enters this step.
 
-When the background task reports completion after Step 8 has printed, compact it (Step 6) and post a short addendum — not a re-print of the whole review. Write it as a normal chat reply, with the Step 8 rules (only diffs in code blocks, file links):
+When the background task reports completion after Step 8 has printed, compact it (Step 6) and triage it.
 
-```text
-**Codex finished** (<duration>, after the verdict). <Verdict unchanged. | The verdict is now COMMIT-WITH-FIXES. | The verdict is now DO-NOT-COMMIT.>
-
-- **New blockers:** <n>. **Agrees with earlier findings:** <n>. **Noise:** <n>.
-
-<blocker items, if any, in the Step 8 shape>
-```
+- **Codex adds or changes a finding** → print the whole Step 8 report again, with the new verdict, counts, and findings. The first line ends `· updated after Codex`. The new report must stand alone, so the user never merges two messages by hand.
+- **Codex changes nothing** → one line: `**Codex finished** (<duration>) and agrees: <PR <n> | branch> stays **<VERDICT>**.`
 
 Then update `$RUN_DIR/report.md` and set `codex.changed_verdict` in the run log. That field is what eventually answers "is Codex worth keeping" with evidence instead of a guess.

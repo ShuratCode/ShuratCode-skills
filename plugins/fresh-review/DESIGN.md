@@ -28,6 +28,21 @@ A diagram with class names is a code diagram, and the architect does not read co
 
 The findings are for the session that fixes them, and that session reads `report.md`. The architect needs to know what goes wrong, for whom, and when — one plain sentence each. The diffs stay one link away.
 
+## Why the final message repeats what the change does
+
+The brief used to be printed in the middle of the run, and Step 8 was told not to print it again. In a desktop session the text between tool calls folds away, so the user saw a verdict and findings with no word on what the PR does. A scan of 100 low and medium reports from October to December 2026 found 4 that explained the change. A low tier never asked Pass U for an explanation at all.
+
+So Pass U writes Before, Now, and Cost for every tier, and the last message of the turn carries them. Steps 9 and 10 run first, because a later message about the restored tree took the report's place as the last one.
+
+## Why stack mode starts the sessions itself
+
+Until 0.24.0 stack mode printed handoffs and the user pasted them by hand. In practice the user typed the coordinator's instructions each time: start a session per PR, collect the briefs, merge the comments. Those runs worked, so the skill now does the same.
+
+- **One PR, one session.** Small PRs are no longer grouped. A finding always maps to one PR, which is what the user posts on. `--since-pr` still reviews a range when the user asks for it.
+- **The reviews stay blind.** The handoff has no titles, no Slack text, and no findings from other PRs. The coordinator knows those, so it never triages code by itself.
+- **A relayed go is checked against the coordinator's id.** Any local session can send a message that quotes the user. The handoff names the one session whose relay counts; from any other, the approval stays open.
+- **The fit check is its own pass.** A contract that differs between two PRs is invisible to a review of either one. The pass reads the diffs alone, for the same reason Pass U does.
+
 ## Why the verdict words change on someone else's PR
 
 The verdict vocabulary is not cosmetic. `COMMIT` on someone else's PR reads as an instruction to the wrong person about the wrong tree, and this skill's output is designed to be read verdict-first.
