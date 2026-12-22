@@ -88,7 +88,7 @@ A `tests` result of `fail` or `not-run` is not done. The stage sets `status: blo
 
 | Field | Rule |
 |---|---|
-| `verdict` | the full verdict line, starting with one of `COMMIT`, `COMMIT-WITH-FIXES`, `DO-NOT-COMMIT`, `APPROVE`, `APPROVE-WITH-COMMENTS`, `REQUEST-CHANGES` |
+| `verdict` | the first line of fresh-review's report, without the `**` marks, starting with one of `COMMIT`, `COMMIT-WITH-FIXES`, `DO-NOT-COMMIT`, `APPROVE`, `APPROVE-WITH-COMMENTS`, `REQUEST-CHANGES` |
 | `blockers` | a number |
 | `should_fix` | a number |
 | `findings` | one plain sentence per finding, or `none` |

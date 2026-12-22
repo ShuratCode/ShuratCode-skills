@@ -130,15 +130,15 @@ Above the tables there are at most two short lines of prose.
 These wait for Shaked's explicit words. The skill never batches them, skips them, or answers them for him:
 
 - SPEC approval and DESIGN approval (`status: approved` in the context doc).
-- A high-risk architecture stop in REVIEW. On a branch review fresh-review asks "say go"; in a stack unit the verdict is `ARCH-PENDING`. Both are `blocked`, not failures.
+- A high-risk architecture stop in REVIEW. On a branch review fresh-review asks "say go"; in a stack review each PR that needs it reports `ARCH-PENDING`, and the stack session asks once for all of them. Both are `blocked`, not failures.
 - Which review findings to fix.
 - Each harvested learning bullet.
 - Push, opening a PR, marking it ready, merging.
 - Posting a review to GitHub (only on "post it", via `/post-review`), and any post to Slack, Confluence, or a PR.
 
-## Why fresh-review stack mode is untouched
+## How fresh-review stack mode fits
 
-Shaked reviewed stack mode and chose no change. A stack review still runs as manual handoffs, and the units report back as pasted `STACK REPORT` lines. The REVIEW contract only reads that line when the stage reviews a stack unit. It does not start the units.
+Stack mode (fresh-review 0.24.0) coordinates itself: one session per PR, one question for all approvals, a fit check between the PRs, and one summary. The pipeline does not start or brief those sessions, and their last messages carry a `STACK REPORT` line, not a STAGE REPORT. Without session tools, stack mode prints the handoffs for the user to run. The REVIEW contract reads a `STACK REPORT` line only when a stage reviews one of those PRs.
 
 ## Why two verdict vocabularies
 

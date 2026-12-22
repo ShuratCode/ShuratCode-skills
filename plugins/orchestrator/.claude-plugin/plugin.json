@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "orchestrator",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Turns a session into the orchestrator of the development pipeline. It reads the Asana ticket and picks a small, medium or large track, then runs the stages in the same session; only spec and design on a large track get their own child session. Each stage ends with a STAGE REPORT, and a script checks it against the stage's completion contract. A miss gets one more try; a second miss stops and asks you. Every status is a stage table, a PR table, and a Needs-you line, and each stage's time is recorded. Approval gates always wait for your words.",
   "author": {
     "name": "Shaked Eyal",
