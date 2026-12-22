@@ -19,6 +19,7 @@ set -u
 
 RUN_DIR="${1:?usage: fr-log.sh <RUN_DIR>}"
 RETENTION="${FR_RUN_RETENTION:-20}"
+STACK_KEEP_DAYS=7
 STATE="$RUN_DIR/state.env"
 # shellcheck disable=SC1090
 . "$STATE"
@@ -36,10 +37,17 @@ else
 fi
 echo "INDEX: $LOG_DIR/runs.jsonl"
 
+stack_is_active() {
+  local status="$1/stack/status.tsv"
+  [ -n "$(find "$status" -mtime -"$STACK_KEEP_DAYS" 2>/dev/null)" ] \
+    && awk -F'\t' '$3 == "pending" || $3 == "ARCH-PENDING" { active = 1 } END { exit !active }' "$status"
+}
+
 PRUNED=0
 if [ -d "$REPORT_DIR/runs" ]; then
   while IFS= read -r old; do
     [ -n "$old" ] || continue
+    stack_is_active "$old" && continue
     rm -rf "$old"
     PRUNED=$((PRUNED + 1))
   done < <(ls -1dt "$REPORT_DIR"/runs/*/ 2>/dev/null | tail -n +$((RETENTION + 1)))

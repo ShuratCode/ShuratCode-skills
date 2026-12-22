@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.36.0 — 2026-12-22
+
+### `fresh-review` 0.23.0 → 0.24.0: every review says what the change does, and stack mode runs the reviews
+
+- **One report format.** Every review ends with one message that stands alone: the verdict, what the
+  change does (Before, Now, Cost), the findings, and what to check before the merge. Low-risk reviews
+  get the explanation too. The message is printed last, after the tree is restored and the run logged.
+- **By-design findings and pass details move to `report.md`.** The message keeps a one-line footer.
+- **Stack mode starts the sessions.** Give it several PRs, stacked or not, or a Slack link that names
+  them. It starts one review session per PR, asks once for every architecture approval, merges the
+  findings, checks that the PRs fit together, and sends one summary. Without session tools it still
+  prints the handoffs.
+- **One PR per review.** Small PRs are no longer grouped, and `FR_STACK_SMALL_LINES` is gone.
+  `--since-pr` still reviews a range of PRs as one change.
+- **A relayed approval names its sender.** A review takes a go from another session only when the
+  message comes from the coordinator id in its handoff.
+- **A re-review checks the fit again.** The new `fr-stack-refresh.sh` rebuilds each PR's packet at its
+  current head, and the fit check runs again when one changed.
+- **A stack with open reviews is not pruned** for up to seven days.
+- **Fork PRs are never taken for a stack parent or child**, even when a branch name matches.
+- **A late Codex result** that changes a finding reprints the whole report, not an addendum.
+
 ## 0.35.0 — 2026-12-22
 
 ### `orchestrator` 0.3.0 → 0.4.0: align with the Claude 5 prompting guides
