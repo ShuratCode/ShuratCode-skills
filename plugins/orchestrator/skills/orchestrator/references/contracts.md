@@ -1,6 +1,6 @@
 # Completion contracts
 
-Each child ends its final turn with one `STAGE REPORT` block. The parent checks the block with `scripts/orc-check.sh`. Edit this file to change what a stage must return. Keep each field on its own line, in `key: value` form.
+Each stage ends with one `STAGE REPORT` block. A child sends it in its final message; a stage the orchestrator runs itself writes it to the state folder. The parent checks the block with `scripts/orc-check.sh`. Edit this file to change what a stage must return. Keep each field on its own line, in `key: value` form.
 
 ## The block
 
@@ -41,7 +41,7 @@ A row whose rule starts with `optional` or `required when` is not checked as alw
 
 ## small
 
-The small track runs in the orchestrator session, with no child: implement, test, `/fresh-review`, draft PR. Its report holds the build, review and ship fields together, and the orchestrator checks all three rule sets against its own work. A miss is fixed by the orchestrator itself; no nudge is sent.
+The small track runs in the orchestrator session: implement, test, `/fresh-review`, draft PR. Its report holds the build, review and ship fields together, and the orchestrator checks all three rule sets against its own work. Like every stage the orchestrator runs, a miss is fixed by the orchestrator itself; no nudge is sent.
 
 | Field | Rule |
 |---|---|
@@ -77,12 +77,12 @@ The small track runs in the orchestrator session, with no child: implement, test
 
 | Field | Rule |
 |---|---|
-| `scope` | which part of the PR split this child built, or `all` |
+| `scope` | which part of the design this build covers, or `all` |
 | `tests` | the command that ran and its result: `make test-all — pass (412 passed)` |
 | `lint` | the command and its result, or `none` |
 | `codex` | `yes` when the diff touches auth, IaC, migration, or cross-account code; the `next` line then asks for `--codex` |
 
-A `tests` result of `fail` or `not-run` is not done. The child sets `status: blocked` or keeps working.
+A `tests` result of `fail` or `not-run` is not done. The stage sets `status: blocked` or keeps working.
 
 ## review
 
@@ -94,10 +94,10 @@ A `tests` result of `fail` or `not-run` is not done. The child sets `status: blo
 | `findings` | one plain sentence per finding, or `none` |
 | `report` | the path to fresh-review's `report.md`; must exist |
 | `range` | the reviewed range, `<base sha>..<head sha>` |
-| `stack_unit` | optional: `yes` when the child reviews one unit of a fresh-review stack |
+| `stack_unit` | optional: `yes` when the stage reviews one unit of a fresh-review stack |
 | `stack_report` | required when `stack_unit: yes`: the exact `STACK REPORT — <stack id> · unit k/n · PRs … · <verdict> · blockers N` line |
 
-A high-risk architecture stop is `status: blocked`, `needs: architecture go`, and, for a stack unit, the verdict `ARCH-PENDING`. It is not a failure, and the parent never answers it.
+A high-risk architecture stop is `status: blocked`, `needs: architecture go`, and, for a stack unit, the verdict `ARCH-PENDING`. It is not a failure.
 
 When `blockers` is more than 0, `findings` must have at least that many lines.
 
@@ -126,8 +126,3 @@ When `blockers` is more than 0, `findings` must have at least that many lines.
 | `ci` | the CI state |
 | `draft` | `yes` |
 | `autofix` | `on` |
-
-## On a miss
-
-1. First miss: the parent sends the same child one `SendMessage` that names each missing or wrong field.
-2. Second miss: the parent stops the stage and reports both reports and the missing fields to Shaked. No third message.
