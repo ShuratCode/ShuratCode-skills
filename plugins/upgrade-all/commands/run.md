@@ -1,5 +1,5 @@
 ---
-description: Run all routine local upgrades in one flow — Homebrew and Claude Code plugins. Runs the upgrade-all skill. Desktop-executable entry point.
+description: Run all routine local upgrades in one flow — Homebrew, Claude Code and its plugins, npm, uv, App Store, and cache cleanup. Runs the upgrade-all skill. Desktop-executable entry point.
 argument-hint: "[optional — leave empty for the full upgrade run]"
 ---
 
