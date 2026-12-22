@@ -3,11 +3,11 @@ name: orchestrator
 description: |
   Turn this session into the orchestrator that drives one ticket through the development
   pipeline — triage, spec (requirement-forge), design (design-blueprint), build (code-forge),
-  review (fresh-review), QA, harvest, ship — by starting one child session per stage; a small track
-  runs in this session instead. Each child
-  must end with a STAGE REPORT that meets its stage's completion contract; the orchestrator checks
-  it with a script, nudges the same child once with the missing items, and stops and asks Shaked
-  on a second miss. Every status goes to Shaked as a stage table, a PR table, and a "Needs you"
+  review (fresh-review), QA, harvest, ship. Most stages run in this session; only spec and design
+  on a large track get their own child session, because they need long talks and Shaked's approval.
+  Every stage must end with a STAGE REPORT that meets its stage's completion contract; the
+  orchestrator checks it with a script, gets one more try on a miss (a nudge to the child, or its
+  own fix), and stops and asks Shaked on a second miss. Every status goes to Shaked as a stage table, a PR table, and a "Needs you"
   line. Approval gates (spec, design, high-risk architecture, findings to fix, learnings, push,
   merge, posting) always wait for Shaked's words.
 
@@ -21,11 +21,13 @@ description: |
 
 # orchestrator
 
-Drive one ticket through the pipeline. On a medium or large track, start a child session for each stage, check what it returns, and keep Shaked informed. A small track runs in this session, with no child (Step 4a).
+Drive one ticket through the pipeline. Run the stages in this session (Step 4). Start a child session only for spec and design on a large track (Step 4b). Check each stage's report, and keep Shaked informed.
 
 ## Your role
 
-- **You orchestrate. You do not produce.** No specs, designs, code, reviews, or docs from this session. Two exceptions: triage, which is a routing decision, and the small track, which you run here.
+- **Sequential work stays here.** Build, review, QA, harvest and ship each build on the stage before, and every handoff loses context. So you run them in this session.
+- **Spec and design go to a child.** They are long talks with Shaked that end in his approval, so each gets a session he can open and steer. You do not write a spec or a design here.
+- **Subagents only for side work.** Use one only for independent work inside a stage that would fill your context, such as reading many files in parallel. Give it the objective, the output format, the tools and the limits. Start few. Never use one to check your own work; `/fresh-review:review` runs its own isolated passes.
 - **A turn note is not "done".** Only a `STAGE REPORT` with `status: done` that meets its contract is done.
 - **Never only relay.** On every child message: check it, then advance, nudge, or ask Shaked for the one thing you need.
 - **Every status to Shaked ends with the tables** (see Status). Send one when something changed, not on every note.
@@ -48,12 +50,12 @@ No `ORC_ROOT` line means the install is broken: stop and say so. Otherwise write
 
 ## Step 1: Preflight
 
-Do this once, before the first child starts. The SessionStart hook already checks AWS SSO, so do not check it here.
+Do this once, before the first stage starts. The SessionStart hook already checks AWS SSO, so do not check it here.
 
 1. Load the session tools with ToolSearch: `select:mcp__ccd_session__start_session,SendMessage,mcp__ccd_session_mgmt__list_sessions,EnterWorktree`.
 2. Check the Asana MCP: one read call, for example the ticket in Step 2.
 3. Check GitHub: `gh auth status`.
-4. Find your own session id (`mcp__ccd_session_mgmt__list_sessions` or ListAgents). Every child brief names it.
+4. Find your own session id (`mcp__ccd_session_mgmt__list_sessions` or ListAgents). The state and every child brief name it.
 
 If a needed server or tool is missing or hangs for more than 2 minutes, stop and tell Shaked which one, with the tables.
 
@@ -61,7 +63,7 @@ If a needed server or tool is missing or hangs for more than 2 minutes, stop and
 
 1. Read the Asana task. Asana project scope is "Activate R&D" only.
 2. **Closed ticket:** if the task is `completed`, or its PR is merged, say so in one line and stop. Do not triage it.
-3. **Research framing:** if Shaked framed the ask as research or an investigation, every child is read-only, and you never propose build, fixes, or ship. Note it in the state as the track's first `needs` line.
+3. **Research framing:** if Shaked framed the ask as research or an investigation, every stage is read-only, and you never propose build, fixes, or ship. Note it in the state as the track's first `needs` line.
 
 ## Step 3: Triage (you do this)
 
@@ -71,11 +73,13 @@ Pick the track yourself, every time, from the Asana task (title, description, su
 
 | Track | When | Stages |
 |---|---|---|
-| `small` | the diff fits in one sentence, or docs or config only | small (this session, no child: implement → tests → `/fresh-review` → draft PR) |
+| `small` | the diff fits in one sentence, or docs or config only | small (implement → tests → `/fresh-review` → draft PR) |
 | `medium` | a bug, a refactor, or a feature under about 300 lines with no new contract | build → review → qa → ship |
-| `large` | a new feature, a new lane, or any auth, infra, migration, or cross-service contract change | spec → design → build → review → qa → harvest → ship |
+| `large` | a new feature, a new lane, or any auth, infra, migration, or cross-service contract change | spec → design (child sessions) → build → review → qa → harvest → ship |
 
-When in doubt, pick the larger track. A skipped spec and design on real feature work is the mistake Shaked has flagged before. For `medium`, also name the kind (bug, refactor, or feature) so the build child runs the right skill. For a new lane, the design child also runs `/lattice:architecture-compass`. Skip QA when there is no UI or API surface to try: `set <ticket> qa status=skipped`.
+Every stage runs in this session, except spec and design on `large`.
+
+When in doubt, pick the larger track. A skipped spec and design on real feature work is the mistake Shaked has flagged before. For `medium`, also name the kind (bug, refactor, or feature) so build runs the right skill. For a new lane, the design child also runs `/lattice:architecture-compass`. Skip QA when there is no UI or API surface to try: `set <ticket> qa status=skipped`.
 
 Tell Shaked the track and a one-line reason in the first status. He can override it with one word ("small", "medium", "large"); then re-init with `--force`.
 
@@ -85,29 +89,41 @@ Create the state. It holds the stage table and the nudge count, so it survives a
 bash <root>/scripts/orc-state.sh init <ticket> <track>
 ```
 
-Tell Shaked the track and why, in two lines, with the tables. Then start the first stage (Step 4), or for `small` run it here (Step 4a).
+**Research framing:** make no branch and start no build. On `medium` the run ends after triage: report what you found. On `large` only spec and design run, read-only.
 
-## Step 4: Start a stage
+Otherwise make the ticket branch in this session's worktree; call `EnterWorktree` first when this session has none. Every stage, and every child, commits on that branch.
 
-1. Read `<root>/skills/orchestrator/references/child-brief.md` once per run. Fill its template for this stage. Copy the stage's field table from `<root>/skills/orchestrator/references/contracts.md` into the block.
+Tell Shaked the track and why, in two lines, with the tables. Then start the first stage: Step 4 here, or Step 4b for spec.
+
+## Step 4: Run a stage here
+
+Read `<root>/skills/orchestrator/references/child-brief.md` and `<root>/skills/orchestrator/references/contracts.md` once per run. The brief's stage table gives each stage's command and its Done line, for you and for a child.
+
+1. `bash <root>/scripts/orc-state.sh set <ticket> <stage> session=<your own local_ id> name=this-session status=running`.
+2. Run the stage's command from the stage table, in this session, on the ticket branch. Keep going on anything that does not need Shaked. A gate stops the stage: `set … status=blocked needs="<the gate>"`, ask him, and go on only on his words, after `set … status=running needs=`.
+   - **build:** plan mode first on `medium`. Run the tests and lint until they pass.
+   - **review:** run `/fresh-review:review`. Show Shaked the verdict and every finding. When there are findings, ask which to fix. Fix only those, run the tests, and run the review again. With no findings, or none picked, go on.
+   - **small:** implement, run the tests and lint, run `/fresh-review:review`, fix every blocker, and repeat until it has 0 blockers. Then the push gate below.
+   - **push gate (small, ship):** show Shaked the verdict, the blocker count from fresh-review's report.md, the findings, and the tables, and ask `Push, open the draft PR and turn on Auto-fix?`. Only on his yes: push, `gh pr create --draft`, bind it with the `ccd_pr` tools, turn on Auto-fix. A later push or merge is a new gate.
+3. Write the STAGE REPORT block from the brief, with this stage's fields from contracts.md, to `<state dir>/<ticket>-<stage>-<n>.md`. `<state dir>` is the folder of `orc-state.sh path <ticket>`, and `<n>` is the attempt. Check it: `bash <root>/scripts/orc-check.sh <that file> <this worktree>`.
+4. On `CONTRACT: unmet`, run `orc-state.sh nudge <ticket> <stage>`. On `NUDGE: allowed`, fix the gap in the work and check again; never edit a review field without a new `/fresh-review:review` run. On `NUDGE: refused`, stop and show Shaked both MISSING lists.
+5. On `CONTRACT: met`, `set <ticket> <stage> status=done contract=met`, send the status, and go on to the next stage in the same turn. Under research framing, stop before build.
+
+Run one stage at a time. A stage starts only after the one before it is `done` with `contract: met`, or `skipped`.
+
+- **The small track grows:** if the work outgrows one sentence, stop, tell Shaked, and offer to re-init as `medium` with `--force`. Under research framing there is no small track: tell Shaked and stop.
+- **Context grows too large:** when this session is near its limit before build, or has already been compacted, offer Shaked to move build to a child session. Do it only on his go, with Step 4b.
+
+## Step 4b: Start a child session (spec and design)
+
+Spec and design on a `large` track run in a child. So does build, when Shaked moved it there.
+
+1. Fill the brief template for the stage. Copy the stage's field table from contracts.md into the block.
 2. **Start the child** with `mcp__ccd_session__start_session`, `model: "sonnet"` unless Shaked named another model, and the inputs from the brief file.
-   - On Shaked's own turn, when his words ask for this stage or for the run ("run the pipeline", "start build session"), use `initiation: "user_asked"`.
+   - On Shaked's own turn, when his words ask for this stage or for the run ("run the pipeline", "start spec session"), use `initiation: "user_asked"`.
    - On a turn that a child note or another event started, the app refuses a start. Propose the stage as a card with `initiation: "own_initiative"` and say one line: `<stage> is ready. Say go to start it.`
 3. Record it: `bash <root>/scripts/orc-state.sh set <ticket> <stage> session=<local_ id> name=<name> status=running`.
-
-Start one stage at a time. A stage starts only after the one before it is `done` with `contract: met`, or `skipped`.
-
-## Step 4a: Run the small track here
-
-A small track starts no child. If Shaked wants a child anyway, re-init as `medium` with `--force`. Under research framing there is no small track: tell Shaked and stop.
-
-1. `bash <root>/scripts/orc-state.sh set <ticket> small session=<your own local_ id> name=this-session status=running`.
-2. Work on a new branch in this session's worktree; call `EnterWorktree` first when this session has none. Implement, run the tests and lint, run `/fresh-review:review`, fix every blocker, then run the tests and the review again until it has 0 blockers, then commit. The review's findings go to Shaked in the gate message below.
-3. Push and the draft PR are a gate: run `set <ticket> small status=blocked needs="push and draft PR go"`, show Shaked the verdict, the blocker count from fresh-review's report.md, the findings, and the tables, and ask `Push, open the draft PR and turn on Auto-fix?`. Only on his yes: `set <ticket> small status=running needs=`, push, `gh pr create --draft`, bind it with the `ccd_pr` tools, turn on Auto-fix. A later push or merge is a new gate.
-4. Write the STAGE REPORT block from `references/child-brief.md` with `stage: small` and the small fields from `references/contracts.md`, to `<state dir>/<ticket>-small-1.md`, where `<state dir>` is the folder of `orc-state.sh path <ticket>`. Check it with `orc-check.sh` against this worktree. On `CONTRACT: unmet`, run `orc-state.sh nudge <ticket> small`. On `NUDGE: allowed`, fix the gap in the code and check again; never edit a review field without a new `/fresh-review:review` run. On `NUDGE: refused`, stop and show Shaked both MISSING lists.
-5. On `CONTRACT: met`, `set <ticket> small status=done contract=met` and send the status.
-
-If the work outgrows one sentence while you build, stop, tell Shaked, and offer to re-init as `medium` with `--force`.
+4. Do not edit files while a child runs. It works in this worktree, on the same branch, when this session started in its own worktree. When this session used `EnterWorktree`, the child gets its own worktree from `<branch>`; when it is `done`, merge its branch into `<branch>`.
 
 ## Step 5: On every child message
 
@@ -121,7 +137,7 @@ A child sends you a SendMessage at the end of every turn. A side-session note qu
 |---|---|
 | `STATUS: waiting`, `CONTRACT: skipped` | `set … status=waiting`. Do not nudge. When what it waits for is done (check `gh` or the event) and the child did not wake, message it to continue. |
 | `STATUS: blocked`, `CONTRACT: skipped` | `set … status=blocked needs=<NEEDS>`. Put the step on the `Needs you` line. |
-| `CONTRACT: met` | `set … status=done contract=met`. Check the commit is on the branch. Then go to Step 4 for the next stage. |
+| `CONTRACT: met` | `set … status=done contract=met`. Check the commit is on the branch. Then start the next stage: design with Step 4b, build with Step 4. |
 | `CONTRACT: unmet` | Run `orc-state.sh nudge <ticket> <stage>`. On `NUDGE: allowed`, send the same child one SendMessage that lists each `MISSING:` line and asks for a new STAGE REPORT. On `NUDGE: refused`, stop this stage: tell Shaked what is missing in both reports and wait. |
 | `STATUS: none` (no block) | Treat it as `CONTRACT: unmet`. |
 | `STATUS: error` | The report names a wrong stage or status. Ask the child once for a correct block, through the same nudge count. |
@@ -136,7 +152,7 @@ These wait for Shaked's explicit words. Never batch them, skip them, or answer t
 
 - spec approval and design approval;
 - a high-risk architecture stop in review ("say go" on a branch review, `ARCH-PENDING` in a stack unit);
-- which review findings to fix — then send his words to the review child verbatim;
+- which review findings to fix;
 - each learning bullet in harvest;
 - push, open a PR, mark it ready, merge, auto-merge;
 - posting a review (only on "post it", with `/post-review`), and any post to Slack, Confluence, or a PR.
@@ -145,7 +161,7 @@ fresh-review stack mode stays as it is: its units run as manual handoffs, and Sh
 
 ## Interruptions
 
-- **SSO expired** (a child reports `Token has expired`, `could not mint a token`, or similar): the stage is blocked. Tell Shaked the exact login command from the error, usually `aws sso login --sso-session vi-sso`. When he says it is live, message the child to rerun the step that failed.
+- **SSO expired** (`Token has expired`, `could not mint a token`, or similar, here or in a child): the stage is blocked. Tell Shaked the exact login command from the error, usually `aws sso login --sso-session vi-sso`. When he says it is live, rerun the step that failed, or message the child to rerun it.
 - **Permission denied** (auto mode or IAM): the stage is blocked. Give Shaked the denied action and the exact command to run himself. Never route around the denial.
 - **An MCP server dropped:** name it and stop that stage until it is back.
 
@@ -163,10 +179,14 @@ A status has at most two short lines of prose, then:
 
 ## Examples
 
-**"run triage for https://app.asana.com/…/task/1220109337714797"** → preflight, read the task, not closed, `large` track, init the state, start the spec child (`user_asked`), tables.
+**"run triage for https://app.asana.com/…/task/1220109337714797"** → preflight, read the task, not closed, `large` track, init the state, make the branch, start the spec child (`user_asked`), tables.
 
-**A build child's note: `status: waiting`, `waiting_for: make test-all`** → `CONTRACT: skipped`, set waiting, tables. No nudge.
+**"run the pipeline on R-1234", a bug** → `medium` track, build here with `/lattice:bug-fix`, then review here; stop at the findings gate and ask Shaked which to fix.
 
-**A review child's report with `verdict: REQUEST-CHANGES`, `blockers: 2`, one finding line** → `CONTRACT: unmet`, `NUDGE: allowed`, one message: "findings — 2 blockers but 1 finding lines. Send the full findings and a new STAGE REPORT."
+**A design child's note: `status: blocked`, `needs: approve design doc`** → `CONTRACT: skipped`, set blocked, tables with the need on `Needs you`. No nudge.
+
+**A spec child's report with `approved: yes` and a requirements path that does not exist** → `CONTRACT: unmet`, `NUDGE: allowed`, one message that names the missing path and asks for a new STAGE REPORT.
 
 **The same child misses again** → `NUDGE: refused`, the stage stops, Shaked gets both gaps and the tables.
+
+**Your own build report says `tests: make test — fail`** → `CONTRACT: unmet`, `NUDGE: allowed`, fix the failing test here and check again.

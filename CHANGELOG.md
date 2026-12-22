@@ -14,6 +14,10 @@ Checked against Anthropic's Opus 5 and Fable 5.2 prompting guides and the contex
   a real blocker.
 - **Each rule stated once.** Repeated "never merge", "never answer for Shaked" and nudge lines are gone;
   the gate list and Step 5 hold them.
+- **Most stages run in the orchestrator session.** Build, review, QA, harvest and ship run here, since
+  each builds on the one before and every handoff loses context. Only spec and design on a large track
+  start a child session, because they are long talks that end in Shaked's approval. Build moves to a
+  child only on Shaked's go, when the context is near its limit. Subagents are for side work only.
 
 ## 0.34.0 — 2026-12-21
 

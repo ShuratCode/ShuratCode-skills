@@ -1,6 +1,6 @@
 # Child brief
 
-The parent fills this template for every stage and passes it as the `prompt` of `start_session`. Replace each `<…>`. Keep the stage line first, so the child runs the skill at once.
+The parent fills this template for a child session (spec and design, or build when Shaked moved it to a child) and passes it as the `prompt` of `start_session`. Replace each `<…>`. Keep the stage line first, so the child runs the skill at once. A stage the parent runs itself uses the stage table and the STAGE REPORT block below, not the rest of the template.
 
 ## Template
 
@@ -45,7 +45,7 @@ A list field takes one item per line under it, each starting with "- ". Write th
 
 | Stage | Stage line | Done |
 |---|---|---|
-| small (run by the orchestrator itself, Step 4a) | Implement `<ticket>`, run the tests and lint, run `/fresh-review:review` and fix every blocker, then ask Shaked `Push, open the draft PR and turn on Auto-fix?`; only on his yes push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | Tests and lint pass, the review has 0 blockers, the draft PR is open, and Auto-fix is on. |
+| small | Implement `<ticket>`, run the tests and lint, run `/fresh-review:review` and fix every blocker, then ask Shaked `Push, open the draft PR and turn on Auto-fix?`; only on his yes push, open the PR with `gh pr create --draft`, bind it with the `ccd_pr` tools, and turn on Auto-fix | Tests and lint pass, the review has 0 blockers, the draft PR is open, and Auto-fix is on. |
 | spec | `/lattice:requirement-forge <ticket>` | Shaked approved the spec, and it is committed under `.lattice/requirements/`. |
 | design | `/lattice:design-blueprint <ticket>`, then list the failure modes and the test matrix in the context doc | Shaked approved the design, the context doc says `status: approved`, and it is committed. |
 | build (large) | `/lattice:code-forge <ticket> <scope>` | The code is committed, and the tests and lint ran and passed. |
@@ -66,5 +66,5 @@ A list field takes one item per line under it, each starting with "- ". Write th
 | `name` | `<ticket lower>-<stage>`, for example `r-3182-build` |
 | `context` | `fresh` |
 | `model` | `sonnet`, unless Shaked named another model |
-| `use_worktree` | `true` for build, review fixes, and ship; the child works on `<branch>` |
+| `use_worktree` | `false` when the parent started in its own worktree: the child works there, on `<branch>`, and the parent edits nothing while it runs. When the parent used `EnterWorktree`, `true` with `source_branch: <branch>` (the app refuses `false` there); the parent merges the child's branch when it is done. |
 | `background` | the ticket id, the track, and one line per finished stage with its commit |

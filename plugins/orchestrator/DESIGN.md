@@ -11,7 +11,7 @@ Shaked runs one ticket through the development pipeline by keeping a parent sess
 - The parent only relays a note and does not advance. Shaked asks "status?" or "Why you are not orchestrating?".
 - Expired AWS SSO and permission denials stop a child, and nobody tells Shaked the exact fix.
 
-This skill makes the parent's job explicit: start each stage, check each child's final report against a written contract, nudge once, and stop and ask when the contract still fails.
+This skill makes the parent's job explicit: run or start each stage, check each stage's final report against a written contract, try once more, and stop and ask when the contract still fails.
 
 ## Sources
 
@@ -25,28 +25,42 @@ The handoff pointed at `~/.claude/projects/-Users-shaked-eyal-activate/`. That f
 
 ## The stages
 
-| # | Stage | Who runs it | Child command |
+| # | Stage | Who runs it | Command |
 |---|---|---|---|
 | 0 | TRIAGE | the parent | — (reads the ticket and `pipeline.md`) |
 | 2 | SPEC | child | `/lattice:requirement-forge` |
 | 3 | DESIGN | child | `/lattice:design-blueprint`, then the plan reviews the surface needs |
-| 4 | BUILD | child | `/lattice:code-forge` (bug: `/lattice:bug-fix`, refactor: `/lattice:refactor-safely`) |
-| 5 | REVIEW | child | `/fresh-review:review` (`--codex` for auth, IaC, migration, cross-account) |
-| 6 | QA | child | Browser pane check with seed data |
-| 7 | HARVEST | child | harvest learnings and prune the requirements index |
-| 8 | SHIP | child | `gh pr create --draft` + Auto-fix |
+| 4 | BUILD | the parent | `/lattice:code-forge` (bug: `/lattice:bug-fix`, refactor: `/lattice:refactor-safely`) |
+| 5 | REVIEW | the parent | `/fresh-review:review` (`--codex` for auth, IaC, migration, cross-account) |
+| 6 | QA | the parent | Browser pane check with seed data |
+| 7 | HARVEST | the parent | harvest learnings and prune the requirements index |
+| 8 | SHIP | the parent | `gh pr create --draft` + Auto-fix |
 
-Phase 1 (SHAPE) is optional and rare, so the skill starts it only when Shaked asks. Phase 9 (post-ship: `/monitor-pr`, `/canary`) is out of scope: the ship child turns on Auto-fix, and the app wakes it.
+Phase 1 (SHAPE) is optional and rare, so the skill starts it only when Shaked asks. Phase 9 (post-ship: `/monitor-pr`, `/canary`) is out of scope: ship turns on Auto-fix, and the app wakes the session.
 
-Triage picks a track from the Asana ticket on every run: `small` (the parent runs implement → tests → review → draft PR itself, with no child), `medium` (build → review → qa → ship) or `large` (all stages). Shaked can override it with one word. QA is skipped when there is no UI or API surface. `orc-state.sh` stamps `started` and `done` on each stage, and `orc-state.sh metrics <ticket>` prints the time per stage.
+Triage picks a track from the Asana ticket on every run: `small` (implement → tests → review → draft PR), `medium` (build → review → qa → ship) or `large` (all stages). Only SPEC and DESIGN on `large` start a child. Shaked can override it with one word. QA is skipped when there is no UI or API surface. `orc-state.sh` stamps `started` and `done` on each stage, and `orc-state.sh metrics <ticket>` prints the time per stage.
 
 ## Why triage stays in the parent
 
 Triage is a routing decision, not a work product. In every transcript the parent did it. It needs the ticket, `pipeline.md`, and the closed check, and nothing else. A child for it would cost a session and a round trip to pick one word.
 
+## Why most stages run in the parent
+
+Before 0.4.0 every stage after triage ran in its own child session. Anthropic's guidance on sessions and subagents points the other way for most of them:
+
+- Work that runs in sequence, where each step builds on the one before, belongs in one context. Anthropic's article on multi-agent systems says not to split "sequential phases of the same work", because each handoff loses context ([building multi-agent systems](https://claude.com/resources/articles/building-multi-agent-systems-when-and-how-to-use-them)). Build → review → QA → ship is that kind of work: review fixes need the build's reasoning, and ship needs the review's result.
+- Multi-agent setups cost several times the tokens of one agent and do badly when the agents depend on each other ([multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
+- The Opus 5 prompting guide says not to delegate work the model can finish itself, to keep spawn counts low, and not to use subagents to double-check its own work ([prompting Claude Opus 5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5)).
+- A separate session fits work that a person steers or approves on their own, and that you check back on later ([agents in Claude Code](https://code.claude.com/docs/en/agents), [parallel sessions and subagents](https://academy.claude.com/courses/ai-native-sdlc-playbook/parallel-sessions-and-subagents)). SPEC and DESIGN are that: long talks with Shaked that end in his approval. So they keep their own child.
+- A subagent fits bounded, noisy side work whose summary is all the parent needs, such as reading many files ([subagents](https://code.claude.com/docs/en/subagents), [how and when to use subagents](https://claude.com/blog/how-and-when-to-use-subagents-in-claude-code)). The skill allows them only for that, and `/fresh-review` keeps its own isolated passes, which are the explicit checkpoint the article calls useful.
+
+The cost is context. A large run can fill the parent's window before build. So the parent offers Shaked to move build to a child when it is near the limit or has been compacted, and does it only on his go.
+
+The parent also runs the same contract on its own stages: it writes the STAGE REPORT to the state folder and checks it with `orc-check.sh`. The check stays mechanical whoever did the work.
+
 ## Why a completion contract
 
-A child's turn note is not proof of done. The app says so itself: "A note on a session's turn does not mean its task is done." The contract turns "done" into a short list of facts the parent can check. Each child ends its final turn with a `STAGE REPORT` block in a fixed shape. The shape is what makes the check mechanical.
+A child's turn note is not proof of done. The app says so itself: "A note on a session's turn does not mean its task is done." The contract turns "done" into a short list of facts the parent can check. Each stage ends with a `STAGE REPORT` block in a fixed shape, from a child or from the parent itself. The shape is what makes the check mechanical.
 
 The block has a `status` line: `done`, `waiting`, or `blocked`.
 
@@ -72,7 +86,7 @@ Whether the tests are good, or the findings are right, is not mechanical. The sc
 
 The first miss is usually a child that stopped early. One message that names the missing items fixes most of them. A second miss means something is wrong that a third message will not fix: a broken tool, a wrong scope, an unclear ticket. Looping there burns tokens and hides the problem. So the parent stops and reports to Shaked with the two reports and the missing items.
 
-The nudge goes to the **same** child with `SendMessage`, not to a new session:
+For a stage the parent runs itself, the second try is its own fix of the missing items. For a child, the nudge goes to the **same** child with `SendMessage`, not to a new session:
 
 - The child keeps its context and its partial work. A fresh session would redo it.
 - The app refuses `start_session` on a turn that a session note or another automated event started ("Start sessions only on the user's own words to you here"). A contract check almost always runs on such a turn. A restart there would fail.
@@ -81,9 +95,11 @@ A new session is used only when the child is gone (archived, errored, or not rea
 
 The attempt count lives in a small state file, so it survives a context compaction. Without it the parent could forget it already nudged and loop.
 
-## Why the parent does not start the next stage on its own
+## When the parent starts the next stage on its own
 
-The app allows `start_session` only on Shaked's own words. So when a stage passes its contract on an automated turn, the parent proposes the next stage as a card and says one line: what passed, and "say go to start <stage>". When Shaked's own message already asked for the next stage (for example "run it through build"), the parent starts it in that turn.
+A stage the parent runs itself needs no session, so when it passes its contract the parent goes on to the next stage in the same turn. Gates still stop it.
+
+A child is different. The app allows `start_session` only on Shaked's own words. So when SPEC passes its contract on an automated turn, the parent proposes DESIGN as a card and says one line: what passed, and "say go to start design". When Shaked's own message already asked for the next stage, the parent starts it in that turn. After DESIGN passes, BUILD runs in the parent, so no card is needed.
 
 This keeps the rule from the memory note `orchestrator-acts-on-every-session-note`: never only relay. Always verify, then advance or ask for the one go.
 
@@ -122,11 +138,11 @@ These wait for Shaked's explicit words. The skill never batches them, skips them
 
 ## Why fresh-review stack mode is untouched
 
-Shaked reviewed stack mode and chose no change. A stack review still runs as manual handoffs, and the units report back as pasted `STACK REPORT` lines. The REVIEW contract only reads that line when the child is a stack unit. It does not start the units.
+Shaked reviewed stack mode and chose no change. A stack review still runs as manual handoffs, and the units report back as pasted `STACK REPORT` lines. The REVIEW contract only reads that line when the stage reviews a stack unit. It does not start the units.
 
 ## Why two verdict vocabularies
 
-The pipeline reviews the child's own branch, so fresh-review says `COMMIT`, `COMMIT-WITH-FIXES`, or `DO-NOT-COMMIT`. A PR review or a stack unit says `APPROVE`, `APPROVE-WITH-COMMENTS`, or `REQUEST-CHANGES`, and a stack unit can say `ARCH-PENDING`. The contract accepts both sets and maps them the same way.
+The pipeline reviews its own ticket branch, so fresh-review says `COMMIT`, `COMMIT-WITH-FIXES`, or `DO-NOT-COMMIT`. A PR review or a stack unit says `APPROVE`, `APPROVE-WITH-COMMENTS`, or `REQUEST-CHANGES`, and a stack unit can say `ARCH-PENDING`. The contract accepts both sets and maps them the same way.
 
 ## Preflight
 
@@ -136,11 +152,11 @@ A ticket that is closed (Asana task `completed`, or its PR merged) is skipped wi
 
 ## Research framing
 
-When Shaked frames the ask as research or investigation, every child is read-only on repos, and the parent does not propose BUILD, REVIEW fixes, or SHIP.
+When Shaked frames the ask as research or investigation, every stage is read-only on repos, and the parent does not propose BUILD, REVIEW fixes, or SHIP.
 
 ## Model
 
-Every child starts with `model: "sonnet"` unless Shaked names another model.
+Every child starts with `model: "sonnet"` unless Shaked names another model. Stages the parent runs use the parent's own model.
 
 ## Files
 
@@ -148,7 +164,7 @@ Every child starts with `model: "sonnet"` unless Shaked names another model.
 |---|---|
 | `skills/orchestrator/SKILL.md` | the parent's workflow |
 | `skills/orchestrator/references/contracts.md` | the per-stage contracts, kept apart so Shaked can edit them |
-| `skills/orchestrator/references/child-brief.md` | the brief template every child gets, with the `STAGE REPORT` shape and the reporting rule |
+| `skills/orchestrator/references/child-brief.md` | the stage table, the `STAGE REPORT` shape, and the brief template a child gets |
 | `commands/orchestrate.md` | the desktop app runs commands, not plugin skills |
 | `scripts/orc-check.sh` | the mechanical contract check |
 | `scripts/orc-state.sh` | the attempt count and stage state, so they survive compaction |

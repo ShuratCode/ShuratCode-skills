@@ -1,5 +1,5 @@
 ---
-description: Drive one ticket through the development pipeline — triage, spec, design, build, review, QA, harvest, ship — by starting one child session per stage and checking each child's STAGE REPORT against its completion contract. Runs the orchestrator skill. Desktop-executable entry point.
+description: Drive one ticket through the development pipeline — triage, spec, design, build, review, QA, harvest, ship — running most stages in this session and starting a child session only for spec and design, and checking each stage's STAGE REPORT against its completion contract. Runs the orchestrator skill. Desktop-executable entry point.
 argument-hint: "[Asana task URL or ticket id, e.g. 'run triage for <url>' — or a go-word like 'start build session' in a running pipeline]"
 ---
 
