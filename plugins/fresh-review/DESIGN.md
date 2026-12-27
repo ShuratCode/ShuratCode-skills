@@ -13,12 +13,20 @@ The same separation matters even more for *describing* a change. A summary writt
 The user is an architect. They judge parts and how the parts connect, not lines of code, and Claude reads the code better than they do. So the human's time goes where the architecture moves, and nowhere else:
 
 - **Low** (no architecture change) needs nothing from the human. The code review runs on its own, and the chat shows one line and the verdict.
-- **Medium** (a change inside one bounded context) is worth seeing but rarely worth stopping for. The brief prints and the code review runs in the same turn. The architect reads it and can still stop the run.
-- **High** (a change across a boundary, or one that is hard to undo) is where an architecture mistake costs the most, and where reviewing code the architect wants rebuilt wastes the run. So the run stops for a go. A rejected design ends the run with no code review.
+- **Medium** (a change inside one bounded context, or an additive one across contexts) is worth seeing but rarely worth stopping for. The brief prints and the code review runs in the same turn. The architect reads it and can still stop the run.
+- **High** (a mistake breaks someone outside the change, or is costly to undo) is where an architecture mistake costs the most, and where reviewing code the architect wants rebuilt wastes the run. So the run stops for a go. A rejected design ends the run with no code review.
 
 An earlier version (0.13–0.20) explained every change and quizzed the user with open questions before any review. It cost a round trip on every run, including the many runs with no architecture change, and it tested whether the user had read the explanation rather than whether the design was right. The tier replaces it.
 
 The tier is separate from the mechanical `RISK`. `RISK` counts risky patterns and sets the code review's depth (a wider Pass B security read, a required Codex); the tier is about architecture and sets what the human sees. A one-line change to an auth check has no architecture change and a deep review. A high tier also requires Codex: a boundary change is where a second model family pays.
+
+## How the architecture tier is calibrated
+
+The first rubric called every change that crossed a boundary `high`, and told Pass U to pick the higher tier when unsure. It marked 45% of first reviews `high` (335 PRs and branches). Most of the saved reasons were additive: an optional field, a read grant, one more caller of a trusted mechanism, a right removed. The run stopped for a go, and the log has no rejected design. So `high` now needs a named victim or a cost to undo, not only a crossed boundary.
+
+Two rules keep real decisions `high`. A design that ships switched off is judged as if it were on, because the review is the time to object. An added field that a reader must obey, such as a filter, counts as a breaking change, because a reader that ignores it does the wrong thing with no error.
+
+On 20 saved diffs the old rubric gave 12 `high` and the new one 3. Of 26 diffs that were `high` in the log, 6 stay `high`, and so do two migrations that rewrite stored data. The must-obey field rule was rated on 6 of these diffs only, and the cap for staging and tooling changes was added after the last rating. The sample is small, leaves out diffs over 2,500 lines, and one model pass can rate the same diff differently on another day. No new bounded context was in it. When you change the rubric, rate saved diffs with both versions, and include some that must stay `high`.
 
 ## Why the diagrams use domain words only
 
