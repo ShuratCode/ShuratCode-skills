@@ -90,7 +90,7 @@ Pass U (Step 4.8) reads the diff alone and sets one tier for the change:
 
 A high tier also makes Codex a must (`CODEX_REASON=tier`).
 
-The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) and sets the code review's depth: a wider security read and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no diagrams, a deep code review.
+The tier is not the same as the mechanical `RISK` (`normal`/`high`, from `fr-packet.sh`). `RISK` counts risky patterns (auth, payment, migration, IaC paths, large diffs) in the changed lines of shipped files and sets the code review's depth: a wider security read and a required Codex. The tier is about architecture and sets what the human sees. A one-line change to an auth check is tier low and `RISK: high`: no diagrams, a deep code review.
 
 ### The Codex opt-in
 
@@ -149,7 +149,7 @@ Two audiences, two artifacts. Do not confuse them.
 
 Five invariants. Every step below is built around them; violating one silently makes the run cost several times what it should.
 
-1. **The orchestrator never loads the diff** — nor the DDD principles document, nor the PR's own content beyond what triage needs. `fr-packet.sh` classifies risk with `grep -c` over the patch and prints only counts; `fr-ddd-vocab.sh` extracts the vocabulary sections into a brief and prints only its line count; `fr-pr-context.sh` writes the PR description and discussion to disk and prints only counts (`DISCUSSION_LINES` among them). The one producer-side read is triage's: `body.md` always, `discussion.md` bounded by its line count (skim when large). The static-analysis material is never read by the orchestrator at all — it is handed to Pass W by path.
+1. **The orchestrator never loads the diff** — nor the DDD principles document, nor the PR's own content beyond what triage needs. `fr-packet.sh` classifies risk with a script over the patch and prints only counts; `fr-ddd-vocab.sh` extracts the vocabulary sections into a brief and prints only its line count; `fr-pr-context.sh` writes the PR description and discussion to disk and prints only counts (`DISCUSSION_LINES` among them). The one producer-side read is triage's: `body.md` always, `discussion.md` bounded by its line count (skim when large). The static-analysis material is never read by the orchestrator at all — it is handed to Pass W by path.
 2. **Reviewers read the packet, not git — and never the PR context.** The diff is materialized once (Step 4) and every isolated pass is handed the same file paths. No isolated pass re-derives scope, runs `git diff`, or opens `pr-context/`. Pass W is the sole exception on both counts: it reads `pr-context/` because verifying analyzer findings is its whole job, and it is not a critic.
 3. **Passes return compact findings; prose goes to disk.** Each pass writes its full report to `$RUN_DIR/raw/` and returns only the fixed-format block in Step 5.
 4. **Raw reports are not read back.** Triage runs on the compact blocks. Open a raw report only to disambiguate one specific finding, and read only that finding's section.
@@ -285,7 +285,7 @@ On `CHECKPOINT: failed`, continue in no-checkpoint mode: the packet builds from 
 
 Materializes the scope **once** into `$RUN_DIR/packet/` — `diff.patch`, `stat.txt`, `files.txt`, `scope.txt` — and classifies the mechanical risk by pattern count over the patch, so the orchestrator sees integers rather than a diff. `scope.txt` also names `BEFORE_REV`, the commit Pass U reads the "before" state from.
 
-`RISK: high` fires on any auth/payment/migration/secret path hit, any IaC file, more than three body hits, or more than 300 changed lines. It widens Pass B to the trust boundaries the change reaches and makes Codex a must. The packet script prints `CODEX_REQUESTED` and `CODEX_REASON` after it applies this rule.
+`RISK: high` fires on any auth/payment/migration/secret path, any IaC file, more than three changed lines with a sensitive term, or more than 500 changed lines. Tests, docs, lockfiles, and unchanged context lines do not count. `RISK_REASON` names the rules that fired. It widens Pass B to the trust boundaries the change reaches and makes Codex a must. The packet script prints `CODEX_REQUESTED` and `CODEX_REASON` after it applies this rule.
 
 State the file count out loud. If `LINES` exceeds ~2000, warn that reviewer quality degrades at that size and that a re-run scoped to a subdirectory reads more carefully — then **proceed anyway**. This skill stops for an answer in two places only: a high tier (Step 4.8) and a `--delta` re-review whose delta needs the user's choice (Step 1.6).
 
