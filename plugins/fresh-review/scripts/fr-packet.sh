@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # fr-packet.sh <RUN_DIR> — Step 4. Materializes the shared diff packet once and
-# classifies risk by pattern count.
+# classifies risk with fr-risk.py.
 #
 # The orchestrator never sees diff content: everything below reduces the patch to
 # integers before printing. Reviewers are handed the packet paths instead.
 #
 # Output contract (stdout):
 #   === FRESH-REVIEW PACKET ===
-#   FILES / LINES / INS / DEL / RISK / PATH_HITS / BODY_HITS / IAC_HITS
+#   FILES / LINES / INS / DEL / RISK / RISK_REASON / PATH_HITS / BODY_HITS / IAC_HITS / SHIPPED_LINES
 #   CODEX_REQUESTED / CODEX_REASON
 #   === END ===
 
@@ -22,8 +22,9 @@ if [ "$REVIEW_SCOPE" = "working" ] && [ "$CHECKPOINT" = "committed" ]; then
   DIFF_CMD="git diff HEAD~1"
 fi
 
+PATCH_CMD="${DIFF_CMD/#git diff/git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/}"
 # shellcheck disable=SC2086
-$DIFF_CMD > "$RUN_DIR/packet/diff.patch"
+$PATCH_CMD > "$RUN_DIR/packet/diff.patch"
 # shellcheck disable=SC2086
 $DIFF_CMD --stat > "$RUN_DIR/packet/stat.txt"
 # shellcheck disable=SC2086
@@ -37,17 +38,15 @@ DEL=$(echo "$SHORTSTAT" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+' || echo
 [ -z "$INS" ] && INS=0
 [ -z "$DEL" ] && DEL=0
 
-RX='auth|login|session|token|password|jwt|oauth|payment|billing|stripe|charge|refund|migration|schema|permission|authoriz|secret|credential|deserial'
-PATH_HITS=$(grep -ciE "$RX" "$RUN_DIR/packet/files.txt" || true)
-BODY_HITS=$(grep -ciE "$RX" "$RUN_DIR/packet/diff.patch" || true)
-IAC_HITS=$(grep -ciE '\.github/workflows|Dockerfile|terraform|\.tf$|cdk|helm|k8s' "$RUN_DIR/packet/files.txt" || true)
 LINES=$(grep -cE '^[+-]' "$RUN_DIR/packet/diff.patch" || true)
 
-RISK=normal
-if [ "$PATH_HITS" -gt 0 ] || [ "$IAC_HITS" -gt 0 ] || [ "$BODY_HITS" -gt 3 ] || [ "$LINES" -gt 300 ]; then
-  RISK=high
+if CLASSIFIED=$(python3 "$(dirname "${BASH_SOURCE[0]}")/fr-risk.py" "$RUN_DIR/packet/diff.patch"); then
+  eval "$CLASSIFIED"
+else
+  RISK=high RISK_REASON=classifier_failed PATH_HITS=0 BODY_HITS=0 IAC_HITS=0 SHIPPED_LINES=0
 fi
 if [ "${DELTA:-}" = applied ] && [ "${DELTA_PRIOR_RISK:-}" = high ]; then
+  [ "$RISK" = high ] || RISK_REASON=prior_review
   RISK=high
 fi
 
@@ -90,6 +89,7 @@ BEFORE_REV=$(git -C "${SOURCE_ROOT:-.}" rev-parse --verify --quiet "${BEFORE_REV
   echo "INS='$INS'"
   echo "DEL='$DEL'"
   echo "RISK='$RISK'"
+  echo "RISK_REASON='$RISK_REASON'"
   echo "CODEX_REQUESTED='$CODEX_REQUESTED'"
   echo "CODEX_REASON='$CODEX_REASON'"
 } >> "$STATE"
@@ -100,9 +100,11 @@ printf '%s\n' "=== FRESH-REVIEW PACKET ===" \
   "INS: $INS" \
   "DEL: $DEL" \
   "RISK: $RISK" \
+  "RISK_REASON: $RISK_REASON" \
   "PATH_HITS: $PATH_HITS" \
   "BODY_HITS: $BODY_HITS" \
   "IAC_HITS: $IAC_HITS" \
+  "SHIPPED_LINES: $SHIPPED_LINES" \
   "CODEX_REQUESTED: $CODEX_REQUESTED" \
   "CODEX_REASON: $CODEX_REASON" \
   "=== END ==="

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.37.2 — 2026-12-27
+
+### `fresh-review` 0.24.0 → 0.24.1: the mechanical risk marks fewer changes high
+
+The mechanical `RISK` was `high` on 84% of first reviews, so almost every review forced a Codex pass.
+
+- **Only shipped changes count.** Tests, docs, lockfiles, and unchanged context lines do not count.
+  CI workflows, Terraform, and agent instruction files (`SKILL.md`, `CLAUDE.md`) always count.
+- **Precise terms.** `SparkSession`, `schema_version`, and `token_analysis` do not match any more.
+  Auth, credentials, payments, migrations, and IaC still do.
+- **The size limit is 500 changed lines**, up from 300.
+- **`RISK_REASON`** names the rules that fired. If the classifier fails, the risk is `high`.
+
+On 138 saved diffs, `high` went from 83% to 49%. The architecture tier does not change.
+
 ## 0.37.1 — 2026-12-22
 
 ### `orchestrator` 0.4.0 → 0.4.1: match `fresh-review` 0.24.0
