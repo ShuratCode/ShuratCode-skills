@@ -85,8 +85,8 @@ Pass U (Step 4.8) reads the diff alone and sets one tier for the change:
 | Tier | What it means | What the user gets | Does the run stop? |
 |---|---|---|---|
 | **low** | no architecture change — logic, fixes, tests, docs, config values, a refactor inside one part | the final message | no |
-| **medium** | the architecture changes inside one bounded context — a new or removed part, a new link between parts, a changed internal contract | the brief, then the final message, in the same turn | no |
-| **high** | the change crosses a boundary or is hard to undo — a new or split context, a contract other contexts or clients use, data ownership moves, a new outside system, auth or trust boundaries, a migration that changes what is stored | the brief, a stop for the user's go, then the final message | **yes**, until the user says go (or `--understood`) |
+| **medium** | the architecture changes, nobody outside has to act, and it can be undone — a new or removed part, a new link, a changed internal contract, or an additive change across contexts (an optional field, a new endpoint, a read grant) | the brief, then the final message, in the same turn | no |
+| **high** | a mistake breaks someone outside the change or is costly to undo — a new or split context, a contract change that existing users must follow, data ownership moves, the first link to an outside system or another context, a trust boundary that opens in production, a migration that rewrites or deletes stored data | the brief, a stop for the user's go, then the final message | **yes**, until the user says go (or `--understood`) |
 
 A high tier also makes Codex a must (`CODEX_REASON=tier`).
 
@@ -361,14 +361,20 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 > **Set one tier:**
 >
 > - `low` — no architecture change. Logic inside a part, a bug fix, tests, docs, formatting, config values, a version bump, a refactor that keeps the same parts, links, and contracts, or new behavior inside an existing part that uses only the links it already had.
-> - `medium` — the architecture changes inside one bounded context: a part is added or removed (an aggregate, a service, a use case, a store, a job); a new link between existing parts; a changed contract that only this context uses; a new cross-cutting mechanism inside this context.
-> - `high` — the change crosses a boundary or is hard to undo: a new, split, or merged bounded context; a changed contract that another context or an outside client uses; data ownership moves from one part to another; a new outside system; a change to auth or a trust boundary; a migration that changes what is stored.
+> - `medium` — the architecture changes, and nobody outside has to act and it can be undone. Inside one bounded context: a part is added or removed (an aggregate, a service, a use case, a store, a job); a new link between existing parts; a changed contract that only this context uses; a new cross-cutting mechanism. Across contexts, the additive changes: an optional field that a reader can safely ignore, a new endpoint or event, a new way to call that leaves the old one working; a new empty store or an added column; a new link to a context or an outside system that this one already uses; read access to named data; one more caller let in by a mechanism that is already trusted; access removed or narrowed when nothing still needs it.
+> - `high` — a mistake here breaks someone outside the change or is costly to undo:
+>   - a new, split, or merged bounded context;
+>   - a contract that another context or an outside client uses changes so that an existing user must change too, or gets a different result from the same call: a removed or renamed field, a new required input, a changed meaning, or an added field that a reader must obey or it does the wrong thing (a filter, a limit, a stop flag);
+>   - data ownership moves from one part to another;
+>   - the first link to an outside system or another context that the running product now depends on;
+>   - in production, a trust boundary opens: a new kind of identity or a new token issuer is trusted, callers prove who they are in a new way, a new public entrance, or new access to write, delete, spend money, or read personal or secret data;
+>   - a migration that rewrites, moves, or deletes data already stored.
 >
-> The worst item decides. When unsure between two tiers, pick the higher one.
+> The worst item decides, with one cap: a change that reaches only a test or staging environment, or only the developer tooling around the product, is never above `medium`. When the repo's product is itself tooling (a CLI, a plugin, a CI platform), judge it as the product. Crossing a boundary is not enough for `high`: name who breaks, or what is costly to undo. Judge the design as if it were turned on: a switch that is off, a paused job, or a library path that no service uses yet does not lower the tier. When the diff does not show whether an existing user breaks, or whether production is reached, pick `high`. In every other doubt between two tiers, pick the lower one.
 >
 > For every tier, write:
 >
-> 1. **REASON** — one sentence: the item that sets the tier, in domain words.
+> 1. **REASON** — one sentence: the item that sets the tier, in domain words. For `high`, also who breaks or what is costly to undo.
 > 2. **WAS**, **NOW**, **COST** — what the change does, one or two short sentences each, in plain domain words, for a reader who knows the product and has not seen the change.
 >    - **WAS** — what happened before: who or what did it, and what was missing or went wrong. For something new, say what people did without it.
 >    - **NOW** — what happens after the change, with the numbers and limits that matter to a user ("waits one hour", "at most three tries").

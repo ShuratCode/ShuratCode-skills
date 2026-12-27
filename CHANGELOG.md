@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.37.3 — 2026-12-27
+
+### `fresh-review` 0.24.1 → 0.24.2: the architecture tier stops for fewer changes
+
+The architecture tier was `high` on 45% of first reviews, so the run often stopped for a go on a safe change.
+
+- **`high` needs a named victim or a cost to undo.** A crossed boundary alone is not enough.
+- **Additive changes are `medium`**: an optional field, a new endpoint, a read grant, one more caller of a
+  trusted mechanism, a staging-only change. You still see the brief; the run does not stop.
+- **Still `high`**: a new or split context, a breaking contract, a field that readers must obey, moved data
+  ownership, a first link to an outside system, a new way to prove identity in production, and a migration
+  that rewrites or deletes data. A switch that is off does not lower the tier.
+
+On 20 saved diffs, `high` went from 12 to 3. A `medium` tier does not force Codex.
+
 ## 0.37.2 — 2026-12-27
 
 ### `fresh-review` 0.24.0 → 0.24.1: the mechanical risk marks fewer changes high
