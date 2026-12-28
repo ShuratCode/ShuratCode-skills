@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -u
 
-RUN_DIR="${1:?usage: fr-diagrams.sh <RUN_DIR>}"
+RUN_DIR="${1:?usage: fr-diagrams.sh <RUN_DIR> [diagram ...]}"
+shift
+[ $# -gt 0 ] || set -- before after
 UI="$RUN_DIR/ui"
 # shellcheck disable=SC1090
 [ -f "$RUN_DIR/state.env" ] && . "$RUN_DIR/state.env"
@@ -14,7 +16,7 @@ render_mermaid() {
 
 echo "=== FRESH-REVIEW DIAGRAMS ==="
 echo "RENDERER: mermaid"
-for d in before after; do
+for d in "$@"; do
   if [ ! -f "$UI/$d.mmd" ]; then
     echo "DIAGRAM_$d: none"
     continue

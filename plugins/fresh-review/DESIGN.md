@@ -115,6 +115,8 @@ The index restore is gated on those two states **by name**, not on `≠ skipped`
 
 ## Run-log schema history
 
+**Plugin 0.26.0** adds the optional `data_changes` flag and the optional `data-model` pass. The schema number stays 14. A missing `data_changes` means that the pass did not exist, not that it was lost.
+
 **Plugin 0.25.0** adds the optional keys `data_change`, `data_engines`, and `data_checklist`, and the optional `data-performance` pass (Pass P). The schema number stays 14. A reader treats missing keys as "no data code was detected".
 
 **Plugin 0.23.0** drops the optional keys for the removed review pass, the handoff result, and the old tool flag, and no longer writes the `review` pass. The schema number stays 14. A reader treats missing keys as absent, and a missing `review` pass is never a lost lens.
@@ -126,6 +128,17 @@ The index restore is gated on those two states **by name**, not on `≠ skipped`
 The first `RISK` rule matched bare words (`token`, `schema`, `session`) in the whole patch, with tests, docs, and context lines, and called any diff over 300 lines large. It marked 84% of first reviews `high` (577 PRs and branches), so it did not sort anything. `fr-risk.py` counts only changed lines in shipped files, matches precise terms, and sets the size limit at 500. On 138 saved diffs the share of `high` went from 83% to 49%. CI workflows, Terraform, and agent instruction files count even when their path looks like a test or a doc, because they run.
 
 The cost is known. On the 117 saved diffs with a log line, Codex changed the verdict on 18, and 8 of those are now `normal`: they get Codex only on request or on a high tier. `RISK` never predicted where Codex pays off, so do not tune it on that number. Measure the share of `high` before you change the rule again.
+
+## Why data changes get their own pass and their own section (Pass D)
+
+A code review finds a broken migration. It does not answer what an architect asks about a schema: what is new, is a fact stored twice, is it clean, and did this need a table. Those answers matter when nothing is broken, so they are not findings, and a report that prints only findings loses them.
+
+- **The pass must read the existing schema.** A duplicate is invisible in the diff, because the other copy is in a table that the diff does not touch. The isolation contract tells a reviewer to stay in the diff; Pass D is told the opposite, and a "no duplicate" answer with no existing schema in `FILES_READ` prints as `Not checked`.
+- **The questions come from how teams review schemas.** Common database checklists ask for each fact in one place, a meaning for NULL, fitting types, and real keys. They keep one-to-one data in the same table, and give optional, sparse, or one-to-many data its own. Teams that deploy without downtime add first, move the data, and remove later, because the old code runs against the new schema during each deploy.
+- **A script or the architecture pass starts it.** Most changes have no schema in them. `fr-schema-detect.sh` prefers a false match to a miss: a false match costs one pass that returns `CHANGES: 0`, and a miss hides a new table. When it cannot read the diff it says `unknown`, and the pass runs. A list of patterns never knows every ORM, so Pass U, which reads the whole diff on every run, is the second trigger. Either one can start Pass D, and neither can cancel it.
+- **Iceberg tables get their own questions.** Keys are declared and not enforced, and there are no indexes, so the database checklist gives findings that nobody can act on. What goes wrong instead is rows stored twice, small files from a bad partition, a type change that is not allowed, and a write that changes the schema. The allowed type changes and the partition rule come from the Iceberg spec. An append or a read through `format("iceberg")` does not start the pass: it changes rows, not the schema.
+- **It draws the schema before and after.** A migration shows steps, not the result, and teams that review schemas compare the two states. The reviewer that read the schema draws both, because a parser would need to know every ORM. The cost is that a drawing can be wrong, so every column must come from a file the pass opened, and a proposed fix is never drawn.
+- **It never connects to a database.** The skill reads code only. A column that exists in production and not in the repo is out of its reach.
 
 ## Why Pass P reads sparkpilot's checklist but does not run sparkpilot
 

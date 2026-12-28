@@ -65,6 +65,16 @@ OUT=$(run env FAKE_MMDC=fail)
 want "$OUT" DIAGRAM_after failed "mmdc failure is reported"
 [ -z "$(key "$OUT" PNG_after)" ] && ok "no png path on failure" || bad "no png path on failure" "" "$(key "$OUT" PNG_after)"
 
+RUN=$(mkrun schema before after schema-before schema-after)
+OUT=$(PATH="$FAKE_BIN:$PATH" bash "$SCRIPT" "$RUN" schema-before schema-after)
+want "$OUT" DIAGRAM_schema-before mermaid "the schema before renders"
+want "$OUT" PNG_schema-after "$RUN/ui/schema-after.png" "the schema after png path reported"
+[ -z "$(key "$OUT" DIAGRAM_before)" ] && ok "a named run leaves the architecture diagrams alone" || bad "named run" "" "$(key "$OUT" DIAGRAM_before)"
+
+RUN=$(mkrun first-table schema-after)
+OUT=$(PATH="$FAKE_BIN:$PATH" bash "$SCRIPT" "$RUN" schema-before schema-after)
+want "$OUT" DIAGRAM_schema-before none "a first table has no schema before"
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

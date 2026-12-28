@@ -449,7 +449,38 @@ python3 - "$INDEX" <<'PY2'
 import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
 for e in lines:
+    if e["run_id"] == "20260101-000000-pr-42":
+        e["schema"] = 14
+        e["lattice_context"] = False
+        e["data_change"] = False
+        e["data_changes"] = True
+        e["passes"] = [{"name": n, "status": "ok"} for n in ("architecture", "implementation", "security")]
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+review s14noschema --delta
+want "$TMP/s14noschema.out" DELTA_REASON prior_reduced_coverage "a review with data changes but no data-model pass"
+restore
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
+    if e["run_id"] == "20260101-000000-pr-42":
+        e["schema"] = 14
+        e["lattice_context"] = False
+        e["data_change"] = False
+        e["data_changes"] = True
+        e["passes"] = [{"name": n, "status": "ok"} for n in ("architecture", "implementation", "security", "data-model")]
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+review s14schema --delta
+want "$TMP/s14schema.out" DELTA applied "a review with data changes and a data-model pass has full coverage"
+restore
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
     e.pop("data_change", None)
+    e.pop("data_changes", None)
 open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
 PY2
 python3 - "$INDEX" <<'PY2'

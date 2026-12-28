@@ -2,9 +2,9 @@
 
 set -uo pipefail
 
-for pass in U I B P A W F X; do
+for pass in U I B D P A W F X; do
   case "$pass" in
-    U|I|B|P) model=opus ;;
+    U|I|B|D|P) model=opus ;;
     A|W|F) model=sonnet ;;
     X) model=haiku ;;
   esac

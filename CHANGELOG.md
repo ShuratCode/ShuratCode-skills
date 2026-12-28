@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.39.0 — 2026-12-28
+
+### `fresh-review` 0.25.0 → 0.26.0: the report says what a change does to stored data
+
+When a change adds a database or a table, or changes a schema, the report now has a **Data changes** section.
+For each change it says what the data is, if a fact is stored twice (where, and which copy leads), if the
+design is clean, and if a table or columns on an existing table fit better.
+
+- **A new isolated pass** reads the schema that already exists, not only the diff, because the second copy of
+  a fact is in a table that the diff does not touch. It never connects to a database.
+- **The schema is drawn before and after the change**: the changed tables, the tables they link to, and marks on
+  the new, changed, and removed columns.
+- **It runs only when there is a schema change**. A script looks for SQL and migrations, ORM models, dbt models, and new
+  databases or tables in Terraform or CDK. Tests and docs do not count. The architecture pass reads the whole
+  diff and starts the data review too when the script misses a change.
+- **Iceberg tables have their own checks**: what keeps rows unique, partitions and small files, allowed type changes,
+  writes that change the schema, and copies between bronze, silver, and gold. The script knows Spark, PyIceberg,
+  the Java API, Glue, S3 Tables, and Snowflake Iceberg tables.
+- **The answers are not findings.** They show even when nothing is wrong. A bad answer blocks only when it has
+  a failure you can name.
+- **A stack summary** keeps the data changes of every PR and says when two PRs change the same table.
+
 ## 0.38.0 — 2026-12-28
 
 ### `fresh-review` 0.24.2 → 0.25.0: a performance reviewer for Spark and other big-data code

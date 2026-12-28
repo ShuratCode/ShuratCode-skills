@@ -154,6 +154,10 @@ One message, the last of the turn, with the Step 8 rules: it stands alone, plain
 |---|---|---|---|
 | [<n>](<PR url>) | <PART> | <Request changes | Approve with comments | Approve | Not reviewed> | <count> |
 
+**Data changes (<n>)**   (only when a report has them)
+- **PR <n>: <what changes>** (`<table>`)
+  - <the three answers, as in the report>
+
 **Do they fit together?** <Yes | No | They are independent>. <WHY>
 
 **Merge order:** <n>, then <n>. <the reason, when there is one>
@@ -174,6 +178,7 @@ One message, the last of the turn, with the Step 8 rules: it stands alone, plain
 ````
 
 - WAS, NOW, COST, PART, and WHY are the fit check's words. When it failed, use each PR's own Before and Now lines, one per PR.
+- **Data changes** come from the reports, with every answer kept, one entry per table. Keep each report's links to its schema drawings. When two PRs change the same table, or store the same fact, say so in that entry: a review of one PR cannot see it.
 - When the PRs are independent, `What the whole change does` has one line per PR, and there is no merge order.
 - A section with nothing in it is left out.
 - When a review's commit is not the head the fit check read, add a ⚠ line: `PR <n> changed after the fit check.`
