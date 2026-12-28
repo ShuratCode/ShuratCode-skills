@@ -9,9 +9,10 @@ description: |
   context-isolated subagents that cannot read design docs, intent, or prior session context: an
   implementation pass and a security audit always, the lattice review only when the feature has a
   lattice design or context doc, a data-model pass only when the change touches a database schema,
-  and a cross-model Codex pass on request ("with codex", "cross-model review") or on high-risk
-  changes. The final message stands alone: the verdict, what the change does, what it does to stored
-  data, and each finding as one plain sentence. The code diffs go to report.md. A
+  a data performance pass only when the change touches Spark or other big-data code, and a
+  cross-model Codex pass on request ("with codex", "cross-model review") or on high-risk changes.
+  The final message stands alone: the verdict, what the change does, what it does to stored data,
+  and each finding as one plain sentence. The code diffs go to report.md. A
   finding blocks only with a concrete failure scenario.
 
   Use when the user asks to "fresh review", "fresh-eyes review", "review my changes", "pre-commit
@@ -160,7 +161,7 @@ The same principle governs the shell work: every mechanical step is a script in 
 
 ## Workflow
 
-Steps run in order, with one exception: Steps 9 and 10 run before Step 8 prints its report, so the report is the last message. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** is skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
+Steps run in order, with one exception: Steps 9 and 10 run before Step 8 prints its report, so the report is the last message. Step 5 is one parallel fan-out; everything else is sequential. In stack mode only Steps 0, 1, and **S** (in `stack.md`) run — Step S replaces the rest, except for a stack of one PR, which Step S turns back into a normal `--pr` run. Otherwise, steps are conditional where their heading says so: **1.5** and **1.6** run in pr-remote, **4.7** (PR context) runs when a PR is discoverable, **4.8** (tier and brief) runs always and stops for the user only on a high tier, **3** is skipped in pr-remote, and Step 5's fan-out grows with the run — Pass A when there is a lattice context, Pass P when the change touches big-data code, Pass W when the PR carried analyzer findings, Pass F on a re-review with earlier blockers, and Pass C when Codex is requested or required.
 
 Every script takes `$RUN_DIR` and reads the rest of its inputs from `$RUN_DIR/state.env`, which `fr-preflight.sh` creates and later scripts append to. You never have to thread variables between Bash calls by hand — and because state lives on disk, a run interrupted mid-way can still be restored on the next turn.
 
@@ -290,12 +291,12 @@ Materializes the scope **once** into `$RUN_DIR/packet/` — `diff.patch`, `stat.
 
 State the file count out loud. If `LINES` exceeds ~2000, warn that reviewer quality degrades at that size and that a re-run scoped to a subdirectory reads more carefully — then **proceed anyway**. This skill stops for an answer in two places only: a high tier (Step 4.8) and a `--delta` re-review whose delta needs the user's choice (Step 1.6).
 
-### Step 4.4: Lattice context, added comments, and data changes
+### Step 4.4: Lattice context, added comments, data changes, and data code
 
-Four cheap mechanical checks over the packet. Run all four in one Bash call:
+Five cheap mechanical checks over the packet. Run all five in one Bash call:
 
 ```bash
-. "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-lattice-detect.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-comments.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-source-text.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-schema-detect.sh" "$RUN_DIR"
+. "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-lattice-detect.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-comments.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-source-text.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-schema-detect.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-data-detect.sh" "$RUN_DIR"
 ```
 
 **Lattice context.** `LATTICE_CONTEXT: yes` means this change has a lattice design or context doc, so Pass A runs in Step 5. `LATTICE_REASON` says how it matched: `diff_touches_context`, `branch_match`, or `names_changed_files`. `no` → Pass A does not run, and that is not a gap: say `lattice: not run — no lattice context for this change` once in `report.md`. **Never open the doc it names** — it is intent.
@@ -305,6 +306,8 @@ Four cheap mechanical checks over the packet. Run all four in one Bash call:
 **Source-text tests.** `fr-source-text.sh` lists added tests that read production code as a string (`getsource`, `read_text` of a code file, `readFileSync`, a `?raw` import) and assert on that text, into `packet/source-text-tests.tsv` (`file`, `line`, `role`, `text`). Data reads (`.sql`, `.json`, `.yaml`) and AST or grimp import guards are left out. Do not read the file: Pass I decides. `SOURCE_TEXT_FILES: 0` → Pass I skips that check.
 
 **Data changes.** `fr-schema-detect.sh` lists every added or removed line that touches a stored schema into `packet/schema-changes.tsv` (`file`, `line`, `change`, `kind`, `text`): SQL and migrations, ORM models, dbt models, and new databases or tables in infrastructure code. Tests and docs do not count. `DATA_CHANGES: yes` → Pass D runs in Step 5. `unknown` means that the script could not read the diff: run Pass D anyway. `no` → Pass U can still ask for Pass D in Step 4.8, because it reads the whole diff and the script knows only the patterns it has. When both say no, there is no Pass D and no data section, and that is not a gap. Do not read the file: Pass D does.
+
+**Data code.** `fr-data-detect.sh` decides whether the change touches big-data code: Spark, Glue, Iceberg, Delta, Hudi, Flink, Beam, Dask, Ray Data, dbt, or warehouse SQL. It looks at the changed files' own imports, so a changed join counts even when the import is outside the diff. Tests, docs, and comment-only changes do not count. `DATA_CHANGE: yes` → Pass P (data performance) runs in Step 5. `DATA_ENGINES` names what it found. `DATA_CHECKLIST: sparkpilot` means the packet now holds the review checklist of the installed sparkpilot plugin. `no` → Pass P does not run, and that is not a gap. When the user asked for a Spark or data performance review by name, run Pass P on `no` too. `failed` → name it in the reduced-coverage line. **Do not mix up the two keys:** `DATA_CHANGES` (stored schema) starts Pass D, `DATA_CHANGE` (big-data code) starts Pass P. Both can be `yes`.
 
 ### Step 4.5: Resolve the domain vocabulary
 
@@ -537,7 +540,7 @@ Runs only after Step 4.8 cleared. **Check it first, before launching anything:**
 
 `ARCH_GATE: open` → launch the fan-out below. `ARCH_GATE: closed` → **launch nothing.** `REASON` is `pending` (the user has not answered — go back to 4.8c), `rejected` (the user objected to the design), or `not_decided` (Step 4.8 did not finish). There is no override.
 
-**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_D` (data model), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
+**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_D` (data model), `MODEL_A` (lattice), `MODEL_P` (data performance), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
 
 Launch the Claude subagents **in a single message**:
 
@@ -547,6 +550,7 @@ Launch the Claude subagents **in a single message**:
 | B — security | always |
 | D — data model | `DATA_CHANGES` in `state.env` is `yes` or `unknown` (the script or Pass U found stored data) |
 | A — lattice | `LATTICE_CONTEXT: yes` |
+| P — data performance | `DATA_CHANGE: yes`, or the user asked for it by name |
 | W — static-analysis | `SA_PRESENT: 1` |
 | F — fix check | `DELTA: applied` and `DELTA_PRIOR_BLOCKERS` above 0 |
 | C — Codex (background Bash, same message) | `CODEX_REQUESTED: 1` and `HAS_CODEX: 1` |
@@ -619,6 +623,13 @@ Then append the pass-specific task:
 >
 > Security is Pass B's; leave it unless it is also a plain correctness bug.
 
+When Pass P is in the batch, add this line to Pass I's task: `Another reviewer covers the performance of the files in {{RUN_DIR}}/packet/data-files.tsv. Skip item 4 for those files.`
+
+When Pass D and Pass P are both in the batch, give each topic one owner:
+
+- Add to Pass D's task: `Another reviewer covers data performance. Do not report small files, compaction, or snapshot cleanup as findings.`
+- Add to Pass P's task: `Another reviewer covers the stored schema. For a table whose schema this change adds or changes, do not report rows stored twice or the choice of partition columns.`
+
 **Pass A — lattice** (`{{LATTICE_REVIEW_CMD}}`; only when `LATTICE_CONTEXT: yes`)
 > Run `{{LATTICE_REVIEW_CMD}}` against the packet, in its default **summary mode**. Apply atoms conditionally: clean-code always; architecture, DDD, secure-coding, test-quality only when the delta touches their domain.
 > **Stop after its "Step 4: Produce Report". Do not run "Step 5: Harvest Learnings and Log Review."** That step asks the user to confirm learnings and then writes them to a tracked file, which would inject a change into the diff under review *and* block on a question no human is there to answer.
@@ -632,9 +643,10 @@ Then append the pass-specific task:
 >
 > Every finding names a concrete harm and an exploit path in the problem field: who does what, and what they get. A missing best practice with no path to harm is not a finding. If nothing qualifies, return `FINDINGS: 0` — do not pad.
 
-**Pass D, W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
+**Pass D, P, W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
 
 - Pass D (data model, `DATA_CHANGES` is `yes` or `unknown` after Step 4.8) → `$FR_REFS/pass-d-data-model.md`
+- Pass P (data performance, `DATA_CHANGE: yes`) → `$FR_REFS/pass-p-data-performance.md`
 - Pass W (static analysis, `SA_PRESENT: 1`) → `$FR_REFS/pass-w-static-analysis.md`
 - Pass F (fix check, re-review) → in `$FR_REFS/delta.md`, already read at Step 1.6
 
@@ -644,7 +656,7 @@ Then append the pass-specific task:
 
 **If `CODEX_REQUESTED: 1`, join Codex first** by the rules in `$FR_REFS/codex.md`. Otherwise go straight to the isolation audit.
 
-Check each `FILES_READ:` line against the forbidden list — **for the isolated passes only (I, A, B, D, R, F)**. Pass F may read `delta/prior-blockers.md`; for every other pass a `delta/` path is a leak. Pass U was already audited at Step 4.8; carry that result into the report. **Pass W is exempt:** reading `pr-context/**` is its assigned job. Any *other* pass with a `pr-context/` path is a serious leak.
+Check each `FILES_READ:` line against the forbidden list — **for the isolated passes only (I, A, B, D, P, R, F)**. Pass F may read `delta/prior-blockers.md`; for every other pass a `delta/` path is a leak. Pass U was already audited at Step 4.8; carry that result into the report. **Pass W is exempt:** reading `pr-context/**` is its assigned job. Any *other* pass with a `pr-context/` path is a serious leak.
 
 - Clean → proceed.
 - Forbidden path present → note the leak, downgrade that pass's confidence (its *"by design"* concessions become suspect; its bug findings do not). Re-spawn only if the leak is material and the pass is cheap.
@@ -689,7 +701,7 @@ You are back in the producer context with full knowledge of design intent. Work 
 
 This never touches the security or static-analysis floors below.
 
-Deduplicate across passes (same `file:line` + same root cause = one finding, sources merged, keep the clearest ` ```diff ` block), then assign each to exactly one bucket:
+Deduplicate across passes (same `file:line` + same root cause = one finding, sources merged, keep the clearest ` ```diff ` block; a `data-model` and a `data-performance` finding with the same root cause are one finding even when the lines differ), then assign each to exactly one bucket:
 
 1. **BLOCKER** — a real defect with a failure you can state: *this input or state → this wrong result, crash, data loss, or exposure*. You checked that the failure holds — you read the code path, not only the reviewer's sentence.
 5. **SHOULD FIX** — real, and worth fixing, but no failure: a readability or maintenance cost in the changed lines, a missing test, a copy of existing logic. It does not block.
@@ -701,12 +713,13 @@ Deduplicate across passes (same `file:line` + same root cause = one finding, sou
 
 **The blocker bar is the loop breaker.** A finding with no failure you can state is **not** a blocker, whatever its severity. Do not promote a finding to bucket 1 "to be safe": a blocker costs a full fix-and-re-review cycle. **On a re-review**, a new finding is a blocker only when the delta caused it; a problem in code the last review already saw goes to bucket 5 at most, with `pre-existing` in its line.
 
-Five overrides:
+Six overrides:
 
 - **Security floor**: a `security` finding at HIGH or CRITICAL cannot go to bucket 3, 4, or 5 without naming the specific compensating control and where it lives. Absent that, it is a BLOCKER.
 - **Static-analysis floor**: a Pass W `UNADDRESSED` finding is a BLOCKER unless you can name the specific handling Pass W missed, cited by location.
 - **Prior-blocker floor** (re-review only): a Pass F OPEN line is a BLOCKER. It leaves bucket 1 in only three ways, each cited: the specific change, by `file:line`, that fixed it and Pass F missed; a maintainer's dismissal in `pr-context/discussion.md`, quoted; or proof that the earlier finding was a misread, which requires that you opened the file. A blocker that leaves this way is `released` — say which of the three in `report.md` and count it in the log.
 - **Source-text floor**: a `source-text-test` finding on a test that guards permissions, auth, or money is a BLOCKER. Its failure: the control breaks and the test still passes. Any other `source-text-test` finding goes to bucket 5 at most.
+- **Data-performance bar**: a `data-performance` finding is a BLOCKER only when it is HIGH and you checked in the code that its input grows with no bound. Any other goes to bucket 5 at most. Its `MEASURE` lines are not findings.
 - **Convergence**: a finding raised by two or more passes cannot go to bucket 3. `codex` + any Claude pass is the strongest agreement; `review` + another Claude pass is moderate-to-strong; two Claude passes with different checklists are moderate. Do not manufacture agreement that no pass produced.
 
 **In pr-remote mode there is no producer context:**
@@ -779,10 +792,10 @@ Rules:
 - **No code blocks, no code names.** The one code block allowed is a schema drawing that did not render. Table and column names in **Data changes** are the exception: put them in inline backticks after the domain words. The diffs, the comment list, and the by-design, noise, and misread findings live in `report.md`. Name a code thing only when there is no domain word for it, and then in inline backticks.
 - **The location is a link at the end of the line**, not the subject of the sentence. Link to the file relative to the working directory, with `:<line>` in the target. In pr-remote link to the file on GitHub at `PR_HEAD` (`<repo url>/blob/<PR_HEAD>/<path>#L<line>`), because the PR checkout is already removed.
 - **A section with no findings is left out**, Blockers included: the first line already gives the count.
-- **Check before merge** names at most three concrete things that reading the code could not settle: a path no test covers, a step that never ran in staging, a setting that must exist first. Take them from the passes and the PR context. When there is nothing, leave the line out.
-- **⚠ warnings**, one line each: `The PR title says <x>; the change does <y>.` (never on a re-review) · `The PR was updated during this review.` on `HEAD_DRIFT: yes` · `The PR is MERGED` (or `CLOSED`) · `The working tree was not restored: <why>.` · `Reduced coverage: <what was missing>.` when a pass that should have run failed, a requested or required Codex could not run, Pass D failed (`data changes not checked`), Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
+- **Check before merge** names at most three concrete things that reading the code could not settle: a path no test covers, a step that never ran in staging, a setting that must exist first, a table size or a query plan that decides a data cost (Pass P's `MEASURE` lines). Take them from the passes and the PR context. When there is nothing, leave the line out.
+- **⚠ warnings**, one line each: `The PR title says <x>; the change does <y>.` (never on a re-review) · `The PR was updated during this review.` on `HEAD_DRIFT: yes` · `The PR is MERGED` (or `CLOSED`) · `The working tree was not restored: <why>.` · `Reduced coverage: <what was missing>.` when a pass that should have run failed, a requested or required Codex could not run, Pass D failed (`data changes not checked`), Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), Pass P failed (`data performance not reviewed`), `DATA_CHANGE: failed` (`data performance not checked`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
 - **The risk** is Pass U's tier. When Pass U failed, write `risk unknown` and add the mechanical `RISK` in brackets.
-- **The footer** names the passes in plain words: implementation, security, data model, lattice, Codex, and the analyzer by its name (`Wiz: 3 of 3 handled`). Add `[before](<path>) · [after](<path>)` when diagrams were drawn, `approval skipped` on `--understood`, `approval carried over` on `ARCH_GATE: carried`, and `<n> by design, <n> set aside` when there are any.
+- **The footer** names the passes in plain words: implementation, security, data model, lattice, data performance (`with sparkpilot` when `DATA_CHECKLIST: sparkpilot`), Codex, and the analyzer by its name (`Wiz: 3 of 3 handled`). Add `[before](<path>) · [after](<path>)` when diagrams were drawn, `approval skipped` on `--understood`, `approval carried over` on `ARCH_GATE: carried`, and `<n> by design, <n> set aside` when there are any.
 - **Earlier blockers** counts as open the `fix-check` lines still in Blockers after triage; a released one counts as fixed.
 - **The closing line.** On your own branch, when there are blockers, should-fix findings, or comments to drop: `Want me to fix the <n> blockers and <n> should-fix findings, and drop the <n> added comments?` In pr-remote, when there are findings: `These are asks for the author. Nothing was posted to the PR.` With no findings and no comments to drop, no closing line.
 - **For a stack unit, the last line of the message is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stops at a high-tier approval, the brief ends with this line too, with the verdict `ARCH-PENDING`.
@@ -821,7 +834,7 @@ This must run even on abort or error. If the user interrupts mid-review, restori
 
 **In pr-remote, record the review first:** follow "At Step 10: record the review" in `$FR_REFS/pr-remote.md`.
 
-Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, WAS, NOW, COST, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; **every data change from Pass D with its four answers in full**, the links to the schema drawings, and the existing tables it was compared with (from `raw/data-model.md`); then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
+Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, WAS, NOW, COST, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; **every data change from Pass D with its four answers in full**, the links to the schema drawings, and the existing tables it was compared with (from `raw/data-model.md`); then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; Pass P's engines, checklist source, and all its `MEASURE` lines; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
 
 ## Failure modes and recovery
 
@@ -853,6 +866,7 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **Open a literal fresh Claude Code session.** For maximum isolation before a major release: `git worktree add ../review-wt HEAD`, start Claude Code there, run the commands manually.
 - **Auto-apply fixes.** The calling session applies fixes after triage, on the user's yes. This skill only diagnoses.
 - **Replace a full security audit.** Pass B covers the changed surface only.
+- **Diagnose a Spark run.** Pass P reads code only: no AWS call, no Spark History, no cost figure. sparkpilot does that from a real run.
 - **Replace QA or run the CI gates.** A `COMMIT` verdict says the code reads correctly, not that it passes.
 - **Post anything to GitHub.** No `gh pr comment`, `gh pr review`, or `gh pr edit`, in any mode. Reading the PR (Step 4.7) and downloading its screenshots (Step 4.8b) is read-only.
 - **Feed PR context to the isolated passes.** `pr-context/` reaches only triage, the brief's screenshots, and Pass W.
@@ -877,6 +891,8 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 **"fresh review, don't wait for me"** → `--understood`. A high tier shows its brief and goes on.
 
 **"fresh review with codex"** → `--codex`. Same run plus Pass C in the background; Step 8.5 reports it if it lands late.
+
+**"fresh review"** on a branch that changes a daily Spark job → `DATA_CHANGE: yes`, engines `spark,iceberg`, so Pass P joins the batch with sparkpilot's checklist. The blocker: `The daily job reads all history on every run, so it gets slower each day until it fails.` **Check before merge** has one line: whether the customer table is small enough to copy to every worker.
 
 **"re-review PR 42"** after fixes → `--pr 42 --delta`. Pass U sets the delta's tier: the fixes touch no parts, so `low`, and no stop. Pass F checks the earlier blockers.
 
