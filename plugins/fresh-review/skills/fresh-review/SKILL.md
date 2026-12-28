@@ -8,9 +8,10 @@ description: |
   screenshots. Medium goes on in the same turn; high waits for the user's go. The code review runs
   context-isolated subagents that cannot read design docs, intent, or prior session context: an
   implementation pass and a security audit always, the lattice review only when the feature has a
-  lattice design or context doc, and a cross-model Codex pass on request ("with codex",
-  "cross-model review") or on high-risk changes. The final message stands alone: the verdict, what
-  the change does, and each finding as one plain sentence. The code diffs go to report.md. A
+  lattice design or context doc, a data-model pass only when the change touches a database schema,
+  and a cross-model Codex pass on request ("with codex", "cross-model review") or on high-risk
+  changes. The final message stands alone: the verdict, what the change does, what it does to stored
+  data, and each finding as one plain sentence. The code diffs go to report.md. A
   finding blocks only with a concrete failure scenario.
 
   Use when the user asks to "fresh review", "fresh-eyes review", "review my changes", "pre-commit
@@ -53,7 +54,7 @@ Tell the architect what changed in the architecture. Review the code with fresh 
 
 The user is an architect. They read parts and how the parts connect, not code. So:
 
-- **The brief is in domain words.** Bounded contexts, aggregates, services, events, stores, outside systems. Never a class, function, file, or table name.
+- **The brief is in domain words.** Bounded contexts, aggregates, services, events, stores, outside systems. Never a class, function, file, or table name. The **Data changes** section of the report is the one place that also names tables and columns.
 - **Findings in chat are plain sentences** about what goes wrong, for whom, and when. The code diffs live in `report.md`, where the session that fixes them reads them.
 - **You know the code better than the user.** Do not ask them to judge a line of code. Ask them only about architecture, and only on a high-risk change.
 
@@ -289,12 +290,12 @@ Materializes the scope **once** into `$RUN_DIR/packet/` — `diff.patch`, `stat.
 
 State the file count out loud. If `LINES` exceeds ~2000, warn that reviewer quality degrades at that size and that a re-run scoped to a subdirectory reads more carefully — then **proceed anyway**. This skill stops for an answer in two places only: a high tier (Step 4.8) and a `--delta` re-review whose delta needs the user's choice (Step 1.6).
 
-### Step 4.4: Lattice context and added comments
+### Step 4.4: Lattice context, added comments, and data changes
 
-Three cheap mechanical checks over the packet. Run all three in one Bash call:
+Four cheap mechanical checks over the packet. Run all four in one Bash call:
 
 ```bash
-. "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-lattice-detect.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-comments.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-source-text.sh" "$RUN_DIR"
+. "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-lattice-detect.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-comments.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-source-text.sh" "$RUN_DIR"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-schema-detect.sh" "$RUN_DIR"
 ```
 
 **Lattice context.** `LATTICE_CONTEXT: yes` means this change has a lattice design or context doc, so Pass A runs in Step 5. `LATTICE_REASON` says how it matched: `diff_touches_context`, `branch_match`, or `names_changed_files`. `no` → Pass A does not run, and that is not a gap: say `lattice: not run — no lattice context for this change` once in `report.md`. **Never open the doc it names** — it is intent.
@@ -302,6 +303,8 @@ Three cheap mechanical checks over the packet. Run all three in one Bash call:
 **Added comments.** `fr-comments.sh` lists every comment and docstring the diff *adds* into `packet/comments.tsv` (`file`, `start`, `end`, `kind`, `text`). Tool directives (`noqa`, `type: ignore`, `eslint-disable`, shebangs, license headers) are left out. Read `comments.tsv` in Step 10 for `report.md`, not now. `COMMENT_BLOCKS: 0` → nothing to drop.
 
 **Source-text tests.** `fr-source-text.sh` lists added tests that read production code as a string (`getsource`, `read_text` of a code file, `readFileSync`, a `?raw` import) and assert on that text, into `packet/source-text-tests.tsv` (`file`, `line`, `role`, `text`). Data reads (`.sql`, `.json`, `.yaml`) and AST or grimp import guards are left out. Do not read the file: Pass I decides. `SOURCE_TEXT_FILES: 0` → Pass I skips that check.
+
+**Data changes.** `fr-schema-detect.sh` lists every added or removed line that touches a stored schema into `packet/schema-changes.tsv` (`file`, `line`, `change`, `kind`, `text`): SQL and migrations, ORM models, dbt models, and new databases or tables in infrastructure code. Tests and docs do not count. `DATA_CHANGES: yes` → Pass D runs in Step 5. `unknown` means that the script could not read the diff: run Pass D anyway. `no` → Pass U can still ask for Pass D in Step 4.8, because it reads the whole diff and the script knows only the patterns it has. When both say no, there is no Pass D and no data section, and that is not a gap. Do not read the file: Pass D does.
 
 ### Step 4.5: Resolve the domain vocabulary
 
@@ -381,10 +384,12 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 >    - **COST** — what the change makes harder: a contract others must now follow, new coupling, data that lives in two places, something hard to undo. Write `none` when there is none. Do not invent one.
 >    - No code names, no edge cases, no code quality. No empty verbs: "refactored", "updated", "improved" say nothing. For a change with no visible effect (tests, docs, a refactor), say that nothing changes for users and what gets easier or safer.
 >
+> 3. **STORED_DATA** — `yes` when the change adds, changes, moves, or removes data that is kept, or the shape of that data: a database, a table, a column or field of a stored record, a key, an index, a migration, a new key in a stored document, or a file or event that keeps data. It does not depend on the tier. Reading stored data, and data in tests or docs, is `no`. When unsure, `yes`.
+>
 > For `low`, stop there: PARTS, BEFORE, and AFTER are `none`. For `medium` and `high`, also write:
 >
-> 3. **PARTS** — each part the change adds, removes, or changes, in a few domain words, marked `added`, `removed`, or `changed`. When `{{RUN_DIR}}/delta/prior-architecture.md` exists, read it — the only file under `{{RUN_DIR}}/delta/` you may read — and add `seen` to a part that is the same architecture choice as one there; otherwise add `new`. When unsure, `new`.
-> 4. **BEFORE** and **AFTER** — two Mermaid `flowchart LR` diagrams of the same area, before and after the change. Rules:
+> 4. **PARTS** — each part the change adds, removes, or changes, in a few domain words, marked `added`, `removed`, or `changed`. When `{{RUN_DIR}}/delta/prior-architecture.md` exists, read it — the only file under `{{RUN_DIR}}/delta/` you may read — and add `seen` to a part that is the same architecture choice as one there; otherwise add `new`. When unsure, `new`.
+> 5. **BEFORE** and **AFTER** — two Mermaid `flowchart LR` diagrams of the same area, before and after the change. Rules:
 >    - **Domain words only.** Name each node with a term from `ddd.md` when it has one, else a plain domain noun ("Order", "Billing", "Payment provider"). Never a class, function, variable, file, table, queue, or library name, and no code identifier in any casing (not `OrderService`, not `order_repo`). A product name is allowed for an outside system ("Stripe").
 >    - One `subgraph` per bounded context, titled with the context's name. Outside systems sit outside every subgraph.
 >    - Node shapes: aggregate or entity `id[Name]`, service or use case `id(Name)`, domain event `id>Name]`, store `id[(Name)]`, outside system `id[/Name/]`.
@@ -400,6 +405,7 @@ Three parts, in order: classify (Pass U), show, then go on or stop.
 > PASS: architecture
 > STATUS: ok | partial | failed
 > TIER: low | medium | high
+> STORED_DATA: yes | no
 > REASON: <one sentence>
 > ---
 > WAS: <one or two sentences>
@@ -426,6 +432,12 @@ Then record the tier, and on a high tier make Codex a must:
 printf "%s\n" "TIER='<low|medium|high>'" >> "$RUN_DIR/state.env"
 . "$RUN_DIR/state.env"; [ "$TIER" = high ] && [ "$CODEX_REQUESTED" != 1 ] \
   && printf "%s\n" "CODEX_REQUESTED='1'" "CODEX_REASON='tier'" >> "$RUN_DIR/state.env"
+```
+
+**On `STORED_DATA: yes`, start the data review too**, on every tier. It only turns a `no` from the script into a `yes`; a `STORED_DATA: no` never cancels Pass D:
+
+```bash
+printf "%s\n" "DATA_CHANGES='yes'" >> "$RUN_DIR/state.env"
 ```
 
 Then branch:
@@ -525,7 +537,7 @@ Runs only after Step 4.8 cleared. **Check it first, before launching anything:**
 
 `ARCH_GATE: open` → launch the fan-out below. `ARCH_GATE: closed` → **launch nothing.** `REASON` is `pending` (the user has not answered — go back to 4.8c), `rejected` (the user objected to the design), or `not_decided` (Step 4.8 did not finish). There is no override.
 
-**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
+**Subagent models.** Every subagent runs on a model chosen by pass, not on the session's model. `fr-preflight.sh` printed them as `SUBAGENT_MODELS` and wrote them to `state.env` as `MODEL_<pass>`. Set `model` on each Agent call to the pass's value — `MODEL_U` (architecture), `MODEL_I` (implementation), `MODEL_B` (security), `MODEL_D` (data model), `MODEL_A` (lattice), `MODEL_W` (static-analysis), `MODEL_F` (fix check), `MODEL_X` (Codex compactor). The value `inherit` means: leave `model` off. The table lives in `scripts/fr-models.sh`; one pass can be overridden for a run with `FR_MODEL_<pass>`. Pass C is a Codex process and has its own model setting. A re-spawn uses the same model as the first launch.
 
 Launch the Claude subagents **in a single message**:
 
@@ -533,6 +545,7 @@ Launch the Claude subagents **in a single message**:
 |---|---|
 | I — implementation | always |
 | B — security | always |
+| D — data model | `DATA_CHANGES` in `state.env` is `yes` or `unknown` (the script or Pass U found stored data) |
 | A — lattice | `LATTICE_CONTEXT: yes` |
 | W — static-analysis | `SA_PRESENT: 1` |
 | F — fix check | `DELTA: applied` and `DELTA_PRIOR_BLOCKERS` above 0 |
@@ -585,7 +598,7 @@ Every subagent prompt opens with this **isolation contract**, verbatim:
 > FILES_READ: <comma-separated paths you opened>
 > ````
 
-When a pass says it *replaces the return-format block* (Pass U, F), it replaces the last three paragraphs above — from **Report only what matters** to the end.
+When a pass says it *replaces the return-format block* (Pass U, F), it replaces the last three paragraphs above — from **Report only what matters** to the end. Pass D replaces only the last one, **Return format**.
 
 Pass A runs a nested skill whose last steps act: `/lattice:review` writes learnings. A general "read-only" line does not reliably beat a nested skill's own steps, so each pass below names the sub-steps to skip by their heading, and Step 6.5 checks the result. Use `SPAWNED_SESSION: true` for non-interactive runs.
 
@@ -599,7 +612,7 @@ Then append the pass-specific task:
 >
 > 1. **Correctness** — wrong logic, off-by-one, a missed case, wrong error handling, a race, a resource leak, a broken invariant. Trace at least one real caller of each changed public function.
 > 2. **Contracts** — a changed API, event, schema, file format, or CLI that existing callers or data no longer fit.
-> 3. **Data and migrations** — a migration that is not reversible, a backfill that locks or loses data, a default that changes stored meaning.
+> 3. **Data and migrations** — a migration that is not reversible, a backfill that locks or loses data, a default that changes stored meaning. Leave the table design (duplicate data, column types, table or columns) to the data-model pass.
 > 4. **Performance** — a query in a loop, an unbounded read, a hot path that got slower by a large factor. Not micro-tuning.
 > 5. **Readability** — a name that says the wrong thing, a function doing two jobs, dead code, a copy of logic that already exists in the repo (name where). Only in the changed lines, and only when the cost is clear.
 > 6. **Source-text tests** — when `{{RUN_DIR}}/packet/source-text-tests.tsv` is not empty, judge each candidate test in it. It is a finding only when the test asserts on code text (`in`, `not in`, `toMatch`, `toContain`, `index()` order): it passes when the behavior breaks and fails on a harmless rename. Use category `source-text-test`. Say which behavior the test claims to guard, and name the behavior test that replaces it: call the route as a viewer and expect 403; patch the collaborator and run the function; a shared JSON contract; run the script with a fake CLI on `PATH`. A test that guards permissions, auth, or money is HIGH; any other is MEDIUM. An AST or import-graph guard is not a finding.
@@ -619,8 +632,9 @@ Then append the pass-specific task:
 >
 > Every finding names a concrete harm and an exploit path in the problem field: who does what, and what they get. A missing best practice with no path to harm is not a finding. If nothing qualifies, return `FINDINGS: 0` — do not pad.
 
-**Pass W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
+**Pass D, W, F** — when one of them is in the batch, read its contract before you launch, and launch it in the same message as the others:
 
+- Pass D (data model, `DATA_CHANGES` is `yes` or `unknown` after Step 4.8) → `$FR_REFS/pass-d-data-model.md`
 - Pass W (static analysis, `SA_PRESENT: 1`) → `$FR_REFS/pass-w-static-analysis.md`
 - Pass F (fix check, re-review) → in `$FR_REFS/delta.md`, already read at Step 1.6
 
@@ -630,7 +644,7 @@ Then append the pass-specific task:
 
 **If `CODEX_REQUESTED: 1`, join Codex first** by the rules in `$FR_REFS/codex.md`. Otherwise go straight to the isolation audit.
 
-Check each `FILES_READ:` line against the forbidden list — **for the isolated passes only (I, A, B, R, F)**. Pass F may read `delta/prior-blockers.md`; for every other pass a `delta/` path is a leak. Pass U was already audited at Step 4.8; carry that result into the report. **Pass W is exempt:** reading `pr-context/**` is its assigned job. Any *other* pass with a `pr-context/` path is a serious leak.
+Check each `FILES_READ:` line against the forbidden list — **for the isolated passes only (I, A, B, D, R, F)**. Pass F may read `delta/prior-blockers.md`; for every other pass a `delta/` path is a leak. Pass U was already audited at Step 4.8; carry that result into the report. **Pass W is exempt:** reading `pr-context/**` is its assigned job. Any *other* pass with a `pr-context/` path is a serious leak.
 
 - Clean → proceed.
 - Forbidden path present → note the leak, downgrade that pass's confidence (its *"by design"* concessions become suspect; its bug findings do not). Re-spawn only if the leak is material and the pass is cheap.
@@ -666,7 +680,7 @@ Record any violation, and treat that pass's findings as still valid but its judg
 
 ### Step 7: Triage
 
-You are back in the producer context with full knowledge of design intent. Work from the compact blocks. **Pass W's is among them**, tagged `static-analysis`, under the static-analysis floor below. **So is Pass F's**, tagged `fix-check`, on a re-review, under the prior-blocker floor. Pass U's is not: it sets the tier, it does not find defects. The comment list from Step 4.4 is not triaged either.
+You are back in the producer context with full knowledge of design intent. Work from the compact blocks. **Pass W's is among them**, tagged `static-analysis`, under the static-analysis floor below. **So is Pass F's**, tagged `fix-check`, on a re-review, under the prior-blocker floor. Pass U's is not: it sets the tier, it does not find defects. The comment list from Step 4.4 is not triaged either. **Pass D returns two things:** its findings, tagged `data-model`, are triaged like any other; its answers per change are not findings, and all of them go to the **Data changes** section. Correct an answer only when you opened the schema and it is wrong, or when you can cite the decision behind it (then keep the `yes` and add the reason).
 
 **When `PR_CONTEXT: present`, read the PR context now.** Read `$RUN_DIR/pr-context/body.md` always, and `$RUN_DIR/pr-context/discussion.md` to check surviving findings against what the PR already settled (skim it when `DISCUSSION_LINES` is large). Use it two ways, and only these two:
 
@@ -724,6 +738,14 @@ Every review has the same shape. The fence only shows the shape — do not print
 - **Now:** <NOW>
 - **Cost:** <COST>   (left out when it is none)
 
+**Data changes (<n>)**   (only when Pass D found one)
+**Schema:** [before](<path>) · [after](<path>)   (only when Pass D drew them)
+
+- **<What changes, in domain words>** (`<table or column>`)
+  - **Duplicate data:** <No | Yes | Not checked> - <what is stored twice, where, and which copy leads>
+  - **Clean:** <Yes | No | Not checked> - <what is wrong>
+  - **Table or columns:** <Right as it is | Use columns on `<table>` | Use a separate table | Not needed | Not checked> - <why>
+
 **Earlier blockers:** <n> fixed, <n> open.   (only when DELTA: applied)
 
 **Blockers (<n>)**
@@ -746,13 +768,21 @@ Rules:
 - **The verdict is the first thing in the message.** `COMMIT` / `COMMIT-WITH-FIXES` / `DO-NOT-COMMIT` on your own branch, `APPROVE` / `APPROVE-WITH-COMMENTS` / `REQUEST-CHANGES` in pr-remote. A clean run says `no findings` in place of the counts.
 - **Name every PR the review covers.** When `STACK_PRS` holds more than one PR, the first line names the range in place of one PR, with a link for each: `PRs [41](<url>), [42](<url>), [43](<url>)`, and the heading is **What these PRs do**.
 - **WAS, NOW, and COST are Pass U's words, verbatim.** On a re-review the heading is **What changed since the last review**. When Pass U failed, write `**What this PR does:** not known — the architecture pass failed.` Never fill it in from the PR description.
-- **No code blocks, no code names.** The diffs, the comment list, and the by-design, noise, and misread findings live in `report.md`. Name a code thing only when there is no domain word for it, and then in inline backticks.
+- **Data changes answers four questions for each change:** what changes, is a fact stored twice, is it clean, and is a table or a column the right home. Take the answers from Pass D (its `unknown` prints as `Not checked`) and print all of them, also when the answer is good: the architect must see that someone looked. One short sentence each. Print at most six changes, the ones with a bad answer first, then `<n> more in the full report`. When a bad answer is also a finding, say it in full in the finding and only name it here. Pass D found no change to the stored shape → leave the section out. Pass D failed → `**Data changes:** not checked - the data pass failed.`
+- **Show the schema before and after.** When Pass D's `SCHEMA` line is not `none`, render its two drawings before you write the message:
+
+  ```bash
+  . "$RUN_DIR/state.env"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/fr-diagrams.sh" "$RUN_DIR" schema-before schema-after
+  ```
+
+  Show each PNG as Step 4.8b says, captioned "Schema before" and "Schema after", and link them on the **Schema** line. `failed` → print that drawing's ` ```mermaid ` fence under the section, and do not hand-fix it. `none` on one side → link the other and say `no tables before` or `no tables after`. No drawing at all → leave the line out. Do not draw the schema yourself.
+- **No code blocks, no code names.** The one code block allowed is a schema drawing that did not render. Table and column names in **Data changes** are the exception: put them in inline backticks after the domain words. The diffs, the comment list, and the by-design, noise, and misread findings live in `report.md`. Name a code thing only when there is no domain word for it, and then in inline backticks.
 - **The location is a link at the end of the line**, not the subject of the sentence. Link to the file relative to the working directory, with `:<line>` in the target. In pr-remote link to the file on GitHub at `PR_HEAD` (`<repo url>/blob/<PR_HEAD>/<path>#L<line>`), because the PR checkout is already removed.
 - **A section with no findings is left out**, Blockers included: the first line already gives the count.
 - **Check before merge** names at most three concrete things that reading the code could not settle: a path no test covers, a step that never ran in staging, a setting that must exist first. Take them from the passes and the PR context. When there is nothing, leave the line out.
-- **⚠ warnings**, one line each: `The PR title says <x>; the change does <y>.` (never on a re-review) · `The PR was updated during this review.` on `HEAD_DRIFT: yes` · `The PR is MERGED` (or `CLOSED`) · `The working tree was not restored: <why>.` · `Reduced coverage: <what was missing>.` when a pass that should have run failed, a requested or required Codex could not run, Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
+- **⚠ warnings**, one line each: `The PR title says <x>; the change does <y>.` (never on a re-review) · `The PR was updated during this review.` on `HEAD_DRIFT: yes` · `The PR is MERGED` (or `CLOSED`) · `The working tree was not restored: <why>.` · `Reduced coverage: <what was missing>.` when a pass that should have run failed, a requested or required Codex could not run, Pass D failed (`data changes not checked`), Pass F failed (`earlier blockers not checked`), Pass U failed (`risk tier unknown`), or the user accepted a delta after a reduced or pruned last review. On a required Codex that did not run: `Codex is required for high-risk changes and did not run (<reason>). Run codex login, then re-run.`
 - **The risk** is Pass U's tier. When Pass U failed, write `risk unknown` and add the mechanical `RISK` in brackets.
-- **The footer** names the passes in plain words: implementation, security, lattice, Codex, and the analyzer by its name (`Wiz: 3 of 3 handled`). Add `[before](<path>) · [after](<path>)` when diagrams were drawn, `approval skipped` on `--understood`, `approval carried over` on `ARCH_GATE: carried`, and `<n> by design, <n> set aside` when there are any.
+- **The footer** names the passes in plain words: implementation, security, data model, lattice, Codex, and the analyzer by its name (`Wiz: 3 of 3 handled`). Add `[before](<path>) · [after](<path>)` when diagrams were drawn, `approval skipped` on `--understood`, `approval carried over` on `ARCH_GATE: carried`, and `<n> by design, <n> set aside` when there are any.
 - **Earlier blockers** counts as open the `fix-check` lines still in Blockers after triage; a released one counts as fixed.
 - **The closing line.** On your own branch, when there are blockers, should-fix findings, or comments to drop: `Want me to fix the <n> blockers and <n> should-fix findings, and drop the <n> added comments?` In pr-remote, when there are findings: `These are asks for the author. Nothing was posted to the PR.` With no findings and no comments to drop, no closing line.
 - **For a stack unit, the last line of the message is the stack report** from the handoff: `STACK REPORT — <stack id> · unit 1/3 · PRs #42 · REQUEST-CHANGES · blockers 2`. Print it exactly in that shape. When the run stops at a high-tier approval, the brief ends with this line too, with the verdict `ARCH-PENDING`.
@@ -791,7 +821,7 @@ This must run even on abort or error. If the user interrupts mid-review, restori
 
 **In pr-remote, record the review first:** follow "At Step 10: record the review" in `$FR_REFS/pr-remote.md`.
 
-Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, WAS, NOW, COST, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
+Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the findings: the Step 8 chat output; the brief (tier, reason, WAS, NOW, COST, parts, links to the diagram PNGs, the UI images line); the user's answer at a high tier; **every data change from Pass D with its four answers in full**, the links to the schema drawings, and the existing tables it was compared with (from `raw/data-model.md`); then **every blocker and should-fix finding with its pass wording and its ` ```diff ` block** (when a pass gave no block and the fix is code, open the file from `SOURCE_ROOT` at that line and print the current lines as `-` lines); the full comment list from `packet/comments.tsv` (one bullet per file, line ranges, `docstring (<k> lines)`); the NOISE and MISREAD findings in full; the by-design citations; `VOCAB`; the lattice line; the PR-context and static-analysis summary; the scope; and the isolation-audit result. Then read `$FR_REFS/run-log.md`, and write `$RUN_DIR/run.json` and append it to the index as it says.
 
 ## Failure modes and recovery
 
@@ -811,6 +841,9 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 - **A diagram does not render** (`DIAGRAM_<x>: failed`, most often invalid Mermaid) → print its fence as 4.8b says. Do not hand-fix it.
 - **`mmdc` is not on PATH** → every diagram is `failed`. Print the Mermaid fences and say once that `mmdc` is missing.
 - **PR images fail to download** (`UI_IMAGES: 0` with `UI_FETCH_FAILED` above 0) → print `The UI changes; the PR's screenshots could not be downloaded — open the PR to see them.` and go on.
+- **Pass D fails** → do not block. Print `**Data changes:** not checked`, and name it in the reduced-coverage line.
+- **`fr-schema-detect.sh` missed a schema change** → Pass U says `STORED_DATA: yes`, and Pass D runs with an empty `schema-changes.tsv`. When Pass U failed, only the script decides.
+- **`fr-schema-detect.sh` or Pass U reported a change that is not a schema change** → Pass D returns `CHANGES: 0`, and the report has no data section.
 - **`fr-comments.sh` lists a line that is not a comment** → drop it from the list and note it in `report.md`.
 
 ## What this skill does NOT do
@@ -838,6 +871,8 @@ Write `$RUN_DIR/report.md` — the **long form**, for the session that fixes the
 **"review PR 42"** that moves refund records from Billing into a new Ledger context and publishes a `Refund issued` event → Pass U: `TIER: high`. The brief shows BEFORE (Billing owns refunds) and AFTER (Ledger owns them, Billing listens to the event), what the PR does in three bullets, and the two screenshots from the PR description because the refund page changed. Codex becomes a must. The run stops: `Say "go" to run the code review, or tell me what you would change in the design.` The user says "go"; Pass I, Pass B, and Codex run; the findings are asks for the author.
 
 **"review PR 42"**, and the user answers the brief with "refunds must stay in Billing" → `ARCH_GATE='rejected'`. No code review. `**REQUEST-CHANGES** · PR 42 · architecture not approved, code not reviewed · high risk`, what the PR does, and the objection as the one blocker.
+
+**"fresh review"** on a branch that adds a table for customer shipping preferences → `DATA_CHANGES: yes`, so Pass D runs with Pass I and Pass B and opens the existing customer schema. After **What this change does**, the final message has **Data changes (1)**: *A new table for shipping preferences, one row per customer* (`shipping_preferences`). Duplicate data: Yes - the customer's country is also in `customers.country`, and nothing keeps the two equal. Clean: No - the carrier can be empty, but the code treats empty as an error. Table or columns: Use columns on `customers` - there is exactly one row per customer, always read with the customer.
 
 **"fresh review, don't wait for me"** → `--understood`. A high tier shows its brief and goes on.
 
