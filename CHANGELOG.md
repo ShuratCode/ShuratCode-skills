@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.38.0 — 2026-12-28
+
+### `fresh-review` 0.24.2 → 0.25.0: a performance reviewer for Spark and other big-data code
+
+- **It starts by itself.** `fr-data-detect.sh` finds changes to Spark, Glue, Iceberg, Delta, Hudi, Flink, Beam,
+  Dask, Ray Data, dbt, or warehouse SQL. It reads the imports of the changed files, so a changed join counts
+  even when its import is outside the diff. Tests, docs, and comment-only changes do not count.
+- **Pass P** checks reads, shuffles and joins, recomputation, driver memory, row-by-row work, writes, and settings.
+- **It uses sparkpilot when it is installed.** The pass reads sparkpilot's own Spark review checklist and its
+  Iceberg notes. It does not run sparkpilot's job analysis. Without sparkpilot it uses a built-in checklist.
+- **It does not guess sizes.** A cost that depends on a table size or a query plan goes to "Check before merge".
+  A performance finding blocks only when the code shows a cost that grows with no bound.
+- A re-review asks for the whole PR when the last review lost this pass.
+
 ## 0.37.3 — 2026-12-27
 
 ### `fresh-review` 0.24.1 → 0.24.2: the architecture tier stops for fewer changes

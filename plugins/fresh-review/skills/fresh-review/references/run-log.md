@@ -8,6 +8,7 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
  "repo":"<repo>","branch":"<BRANCH>","base":"<BASE>",
  "mode":"<review|pr>","codex_requested":false,"codex_reason":"<none|asked|risk|tier>",
  "lattice_context":false,
+ "data_change":false,"data_engines":"<DATA_ENGINES>","data_checklist":"<sparkpilot|builtin|none>",
  "architecture":{"tier":"<low|medium|high|unknown>","gate":"<auto|shown|approved|carried|pending|rejected|failed>","parts":0,"diagram":"<before,after|none>","ui_images":0},
  "comments":{"blocks":0,"lines":0},
  "pr":{"number":0,"url":"","state":"","head":"","drift":false},
@@ -25,6 +26,7 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
     "vocab":"<ddd-principles|atom-defaults>","title_mismatch":false},
    {"name":"implementation","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
    {"name":"lattice","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
+   {"name":"data-performance","status":"ok","duration_s":0,"findings":0,"measure":0,"isolation":"clean"},
    {"name":"security","status":"ok","duration_s":0,"findings":0,"isolation":"clean"},
    {"name":"review","status":"ok","duration_s":0,"findings":0},
    {"name":"static-analysis","status":"ok","duration_s":0,"tool":"","unaddressed":0},
@@ -37,6 +39,7 @@ Read this at Step 10. Write `$RUN_DIR/run.json` in this shape:
 
 - **Set `architecture` from Step 4.8.** `tier` is Pass U's tier (`unknown` when it failed). `gate` is `auto` for a low tier, `shown` for a medium tier, `approved` when the user said go at a high tier or passed `--understood`, `carried` when the user approved the last review and the delta adds no new parts, `rejected` when the user objected to the design, `pending` when the run stopped for approval, and `failed` when Pass U failed. `parts` is Pass U's PARTS count; `diagram` is `before,after` when the brief showed both, or `none`; `ui_images` is `UI_IMAGES` from `fr-ui-images.sh` (0 when it did not run). When the gate is `pending` or `rejected`, the implementation passes never launched — omit them. Set `verdict` to `ARCH-PENDING` when it is `pending`; a rejected design keeps the normal verdict word (`DO-NOT-COMMIT` / `REQUEST-CHANGES`).
 - **Set `lattice_context` from Step 4.4.** Omit the `lattice` pass when `lattice_context` is false — a pass that never launched is not a pass that failed. A later re-review reads this key to decide which lenses the run should have had.
+- **Set `data_change` to true when Pass P was in the batch or `DATA_CHANGE` is `failed`.** Otherwise it is false, and the `data-performance` pass is omitted. Copy `data_engines` and `data_checklist` from Step 4.4. When Pass P failed, or the detector failed, keep the pass with `"status":"failed"`. `measure` counts its `MEASURE` lines.
 - **`comments`** is `COMMENT_BLOCKS` and `COMMENT_LINES` from Step 4.4.
 - **`triage.should_fix`** counts bucket 5.
 - Set `codex_requested` from the final `CODEX_REQUESTED` in `state.env` (after Step 4 and Step 6 may have forced it), and `codex_reason` from `CODEX_REASON`. It is what tells cross-run analysis apart: a `codex` pass absent because it was never asked for versus one dropped because it failed.
