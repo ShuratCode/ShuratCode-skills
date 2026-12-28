@@ -126,12 +126,14 @@ def has_commits(entry):
                for sha in (entry["pr"]["head"], entry["diff_base"]))
 
 def coverage_of(entry):
-    lenses = ("implementation", "lattice", "security", "review", "codex", "fix-check", "static-analysis")
+    lenses = ("implementation", "lattice", "security", "review", "codex", "fix-check", "static-analysis",
+              "data-performance")
     status = {"security" if p.get("name") == "cso" else p.get("name"): p.get("status")
               for p in entry.get("passes") or []}
     if entry.get("schema", 0) >= 13:
         needed = {"implementation", "security"} \
-            | ({"lattice"} if entry.get("lattice_context") else set())
+            | ({"lattice"} if entry.get("lattice_context") else set()) \
+            | ({"data-performance"} if entry.get("data_change") else set())
     else:
         needed = {"lattice", "security", "review"}
     needed |= {"codex"} if entry.get("codex_requested") else set()

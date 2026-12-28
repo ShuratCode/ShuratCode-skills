@@ -422,6 +422,41 @@ import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
 for e in lines:
     if e["run_id"] == "20260101-000000-pr-42":
+        e["schema"] = 14
+        e["lattice_context"] = False
+        e["data_change"] = True
+        e["passes"] = [{"name": n, "status": "ok"} for n in ("architecture", "implementation", "security", "data-performance")]
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+review s14data --delta
+want "$TMP/s14data.out" DELTA applied "a review of data code with its data performance pass has full coverage"
+restore
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
+    if e["run_id"] == "20260101-000000-pr-42":
+        e["schema"] = 14
+        e["lattice_context"] = False
+        e["data_change"] = True
+        e["passes"] = [{"name": n, "status": "ok"} for n in ("architecture", "implementation", "security")]
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+review s14nodata --delta
+want "$TMP/s14nodata.out" DELTA_REASON prior_reduced_coverage "a review of data code that lost its data performance pass"
+restore
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
+    e.pop("data_change", None)
+open(sys.argv[1], "w").write("".join(json.dumps(e) + "\n" for e in lines))
+PY2
+python3 - "$INDEX" <<'PY2'
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+for e in lines:
+    if e["run_id"] == "20260101-000000-pr-42":
         e["schema"] = 13
         e["lattice_context"] = True
         e["passes"] = [{"name": n, "status": "ok"} for n in ("implementation", "cso")]
